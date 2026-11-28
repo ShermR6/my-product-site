@@ -11,6 +11,7 @@ import { airportRings, channelLabel, planOf, ringKey } from "../_lib/format";
 import type { AlertSetting, Routing } from "../_lib/types";
 import { Btn, Card, PageHead, Toggle } from "../_components/kit";
 import ChannelIcon from "../_components/ChannelIcon";
+import AirportSearch from "../_components/AirportSearch";
 import MessageEditor, { MESSAGE_FIELD_KEYS } from "../_components/MessageEditor";
 import { RING_MAX, RING_MIN } from "../_components/RingEditor";
 
@@ -80,7 +81,9 @@ export default function AlertsPage() {
   const [quietDirty, setQuietDirty] = useState(false);
   // ── landings and takeoffs at other airports ──
   const [away, setAway] = useState<boolean | null>(null);
+  const [awayAirports, setAwayAirports] = useState<string[]>([]);
   const [awayDirty, setAwayDirty] = useState(false);
+  const [awayPicks, setAwayPicks] = useState(0);   // resets the search box after each pick
   // ── messages ──
   const [settings, setSettings] = useState<AlertSetting[] | null>(null);
   const [editing, setEditing] = useState<string>("");
@@ -107,6 +110,7 @@ export default function AlertsPage() {
   useEffect(() => {
     if (awayDirty || !t.airport) return;
     setAway(!!t.airport.away_field_alerts);
+    setAwayAirports(t.airport.away_airports ?? []);
   }, [t.airport, awayDirty]);
 
   const editType = editing || events[0]?.type || "landing";
@@ -169,7 +173,7 @@ export default function AlertsPage() {
         await t.reload();
       }
       if (awayDirty && away !== null) {
-        await api("airport/config", { method: "POST", body: { away_field_alerts: away } });
+        await api("airport/config", { method: "POST", body: { away_field_alerts: away, away_airports: awayAirports } });
         setAwayDirty(false);
         await t.reload();
       }
@@ -329,16 +333,45 @@ export default function AlertsPage() {
           </div>
         )}
         {t.hasAirport !== false && away !== null && (
-          <div style={{ padding: "12px 22px 16px", borderTop: "1px solid #1E1E1E", display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12 }}>
-            <div style={{ minWidth: 0 }}>
-              <div style={{ fontSize: 13.5 }}>Landings and takeoffs at other airports</div>
-              <div className="fa-note">
-                {away
-                  ? <>Sent with the airport&apos;s name, like &ldquo;Took off from KGLE&rdquo;.</>
-                  : <>Off: Landed and Took off only within 15 nm of {t.airport?.airport_code || "your airport"}.</>}
+          <div style={{ padding: "12px 22px 16px", borderTop: "1px solid #1E1E1E" }}>
+            <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12 }}>
+              <div style={{ minWidth: 0 }}>
+                <div style={{ fontSize: 13.5 }}>Landings and takeoffs at other airports</div>
+                <div className="fa-note">
+                  {!away
+                    ? <>Off: Landed and Took off only at {t.airport?.airport_code || "your airport"}.</>
+                    : awayAirports.length
+                      ? <>Also sent for these airports, named after them, like &ldquo;Took off from {awayAirports[0]}&rdquo;. Anywhere else sends nothing.</>
+                      : <>Pick the airports to alert for. Until then, only {t.airport?.airport_code || "your airport"}.</>}
+                </div>
               </div>
+              <Toggle on={away} label="Landings and takeoffs at other airports" onChange={(on) => { setAway(on); setAwayDirty(true); setOk(""); setErr(""); }} />
             </div>
-            <Toggle on={away} label="Landings and takeoffs at other airports" onChange={(on) => { setAway(on); setAwayDirty(true); setOk(""); setErr(""); }} />
+            {away && (
+              <div style={{ marginTop: 12 }}>
+                {awayAirports.length > 0 && (
+                  <div style={{ display: "flex", flexWrap: "wrap", gap: 6, marginBottom: 10 }}>
+                    {awayAirports.map((code) => (
+                      <span key={code} className="mono" style={{ display: "inline-flex", alignItems: "center", gap: 4, border: "1px solid #2A2A2A", borderRadius: 999, padding: "3px 6px 3px 10px", fontSize: 12.5 }}>
+                        {code}
+                        <button type="button" className="fa-icon-btn" style={{ width: 22, height: 22 }} aria-label={`Stop alerting for ${code}`}
+                          onClick={() => { setAwayAirports(awayAirports.filter((c) => c !== code)); setAwayDirty(true); setOk(""); setErr(""); }}>
+                          <X size={12} aria-hidden="true" />
+                        </button>
+                      </span>
+                    ))}
+                  </div>
+                )}
+                {awayAirports.length < 20 ? (
+                  <AirportSearch key={awayPicks} onPick={(a) => {
+                    const code = a.icao.toUpperCase();
+                    if (code === (t.airport?.airport_code || "").toUpperCase()) { setErr(`${code} is your own airport: it always alerts.`); return; }
+                    if (!awayAirports.includes(code)) { setAwayAirports([...awayAirports, code]); setAwayDirty(true); setOk(""); setErr(""); }
+                    setAwayPicks((n) => n + 1);
+                  }} />
+                ) : <div className="fa-note">Up to 20 airports.</div>}
+              </div>
+            )}
           </div>
         )}
         {t.hasAirport !== false && customRings.length > 0 && (

@@ -109,6 +109,8 @@ export type AirportConfig = {
   quiet_hours_end: string | null;
   /** Landed / Took off at other airports too, named after them. */
   away_field_alerts?: boolean | null;
+  /** The other airports those are sent for, e.g. ["KGLE", "52F"]. */
+  away_airports?: string[] | null;
 };
 
 export type AirportMatch = {
