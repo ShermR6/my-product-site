@@ -78,6 +78,9 @@ export default function AlertsPage() {
   // ── quiet hours ──
   const [quiet, setQuiet] = useState<{ on: boolean; start: string; end: string } | null>(null);
   const [quietDirty, setQuietDirty] = useState(false);
+  // ── landings and takeoffs at other airports ──
+  const [away, setAway] = useState<boolean | null>(null);
+  const [awayDirty, setAwayDirty] = useState(false);
   // ── messages ──
   const [settings, setSettings] = useState<AlertSetting[] | null>(null);
   const [editing, setEditing] = useState<string>("");
@@ -100,6 +103,11 @@ export default function AlertsPage() {
     if (quietDirty || !t.airport) return;
     setQuiet({ on: !!t.airport.quiet_hours_enabled, start: t.airport.quiet_hours_start || "23:00", end: t.airport.quiet_hours_end || "06:00" });
   }, [t.airport, quietDirty]);
+
+  useEffect(() => {
+    if (awayDirty || !t.airport) return;
+    setAway(!!t.airport.away_field_alerts);
+  }, [t.airport, awayDirty]);
 
   const editType = editing || events[0]?.type || "landing";
   const savedTemplate = settings?.find((s) => s.alert_type === editType)?.message_template;
@@ -158,6 +166,11 @@ export default function AlertsPage() {
       if (quietDirty && quiet) {
         await api("airport/config", { method: "POST", body: { quiet_hours_enabled: quiet.on, quiet_hours_start: quiet.start, quiet_hours_end: quiet.end } });
         setQuietDirty(false);
+        await t.reload();
+      }
+      if (awayDirty && away !== null) {
+        await api("airport/config", { method: "POST", body: { away_field_alerts: away } });
+        setAwayDirty(false);
         await t.reload();
       }
       setOk("Saved.");
@@ -220,7 +233,7 @@ export default function AlertsPage() {
     }
   }
 
-  const dirty = routingDirty || quietDirty || ringsDirty;
+  const dirty = routingDirty || quietDirty || ringsDirty || awayDirty;
   const cols = t.integrations;
   const ringsFull = plan.rings != null && rings.length >= plan.rings;
 
@@ -313,6 +326,19 @@ export default function AlertsPage() {
             {cols.length === 0
               ? <>These have nowhere to go yet. <Link className="fa-link" href="/app/integrations">Connect a channel</Link></>
               : <>Landed and Took off are always listed; switch them off where you do not want them.</>}
+          </div>
+        )}
+        {t.hasAirport !== false && away !== null && (
+          <div style={{ padding: "12px 22px 16px", borderTop: "1px solid #1E1E1E", display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12 }}>
+            <div style={{ minWidth: 0 }}>
+              <div style={{ fontSize: 13.5 }}>Landings and takeoffs at other airports</div>
+              <div className="fa-note">
+                {away
+                  ? <>Sent with the airport&apos;s name, like &ldquo;Took off from KGLE&rdquo;.</>
+                  : <>Off: Landed and Took off only within 15 nm of {t.airport?.airport_code || "your airport"}.</>}
+              </div>
+            </div>
+            <Toggle on={away} label="Landings and takeoffs at other airports" onChange={(on) => { setAway(on); setAwayDirty(true); setOk(""); setErr(""); }} />
           </div>
         )}
         {t.hasAirport !== false && customRings.length > 0 && (

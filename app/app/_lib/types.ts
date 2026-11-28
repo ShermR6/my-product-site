@@ -107,6 +107,8 @@ export type AirportConfig = {
   quiet_hours_enabled: boolean | null;
   quiet_hours_start: string | null;
   quiet_hours_end: string | null;
+  /** Landed / Took off at other airports too, named after them. */
+  away_field_alerts?: boolean | null;
 };
 
 export type AirportMatch = {
