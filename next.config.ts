@@ -26,6 +26,26 @@ const nextConfig: NextConfig = {
   outputFileTracingIncludes: {
     "/api/airports": ["./lib/data/airports.json"],
   },
+  // Every deployment keeps its functions, and Vercel's Functions Storage
+  // (10 GB) counts all of them. Prisma's package ships wasm and edge engines
+  // for five databases; we only use the Node engine (runtime/library.js plus
+  // the native .so.node), so those are left out of every function. Same for
+  // Windows-only files that come from building on Andrew's PC.
+  outputFileTracingExcludes: {
+    "*": [
+      "node_modules/@prisma/client/runtime/query_engine_bg.*",
+      "node_modules/@prisma/client/runtime/query_compiler_bg.*",
+      "node_modules/@prisma/client/runtime/wasm-*",
+      "node_modules/@prisma/client/runtime/edge*",
+      "node_modules/@prisma/client/runtime/react-native.js",
+      "node_modules/.prisma/client/query_engine_bg.*",
+      "node_modules/.prisma/client/wasm*",
+      "node_modules/.prisma/client/edge.js",
+      "node_modules/.prisma/client/*.tmp*",
+      "node_modules/.prisma/client/query_engine-windows*",
+      "node_modules/@img/sharp-win32*/**",
+    ],
+  },
   async headers() {
     return [
       {
