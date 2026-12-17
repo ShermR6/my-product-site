@@ -226,7 +226,9 @@ export default function LoginForm() {
       padding: "32px 28px 24px", boxShadow: "0 8px 40px rgba(0,0,0,0.18)",
     }}>
       <h2 style={{ fontSize: 22, fontWeight: 800, color: "var(--text)", margin: "0 0 4px 0" }}>Welcome</h2>
-      <p style={{ fontSize: 13, color: "var(--muted)", margin: "0 0 24px 0" }}>Sign in or create an account to get started</p>
+      <p style={{ fontSize: 13, color: "var(--muted)", margin: "0 0 24px 0" }}>
+        {after.startsWith("/app/join") ? "To accept your invite, sign in or create an account with the email address it was sent to." : "Sign in or create an account to get started"}
+      </p>
 
       {/* Tabs — only show on credentials step */}
       {step === "credentials" && (

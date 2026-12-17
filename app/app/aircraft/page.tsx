@@ -96,7 +96,7 @@ export default function AircraftPage() {
         sub={<>The tail numbers FinalPing watches for you. {pausedCount > 0 ? `${t.aircraft.length - pausedCount} of ${plan.aircraft} tracked, ${pausedCount} paused.` : plan.aircraft != null ? `${t.aircraft.length} of ${plan.aircraft} slots used.` : `${t.aircraft.length} tracked.`}</>}
       >
         {t.aircraft.length > 3 && (
-          <div style={{ position: "relative" }}>
+          <div data-view-only style={{ position: "relative" }}>
             <Search size={15} aria-hidden="true" style={{ position: "absolute", left: 13, top: 12, color: "var(--faint)" }} />
             <input className="fa-input" style={{ width: 230, paddingLeft: 36, borderRadius: 999, height: 38 }} placeholder="Search tail or type"
               aria-label="Search aircraft" value={query} onChange={(e) => setQuery(e.target.value)} />

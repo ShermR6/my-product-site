@@ -86,6 +86,8 @@ export function TrackerProvider({ children }: { children: React.ReactNode }) {
   // No plan: the app is a read-only preview. Nothing is being tracked, so
   // there is no live data to poll either.
   const noPlan = useRef(false);
+  // A plain member of an organization sees its account but changes nothing in it.
+  const readOnly = useRef(false);
 
   /** Returns true when the call tells us to stop (plan expired or signed out). */
   const gate = useCallback((status: number) => {
@@ -134,10 +136,11 @@ export function TrackerProvider({ children }: { children: React.ReactNode }) {
         const free = u.value.license_tier === "free";
         setMe(u.value);
         noPlan.current = free;
+        readOnly.current = u.value.org_role === "member";
         setPreview(free);
         if (free) { setLive([]); setGround(null); setGroundEnabled(false); }
       }
-      if (ac.ok) { setAircraft(ac.value); syncAccountPaints(ac.value, !noPlan.current); }
+      if (ac.ok) { setAircraft(ac.value); syncAccountPaints(ac.value, !noPlan.current && !readOnly.current); }
       if (ap.ok) { setAirport(ap.value); setHasAirport(true); }
       else if (ap.status === 404) { setAirport(null); setHasAirport(false); }
       if (ints.ok) setIntegrations(ints.value);

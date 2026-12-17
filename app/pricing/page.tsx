@@ -2,10 +2,11 @@
 import type { Metadata } from "next";
 import PricingTabs from "./PricingTabs";
 import { faqs } from "./faqs";
+import { PLAN, usd } from "@/lib/plan";
 
 export const metadata: Metadata = {
   title: "Pricing",
-  description: "FinalPing is one plan with everything included: $19.99 a month, or $11.99 a month billed yearly. Up to 15 aircraft, every alert channel and Ground Station support. 7-day free trial and 14-day money-back guarantee.",
+  description: `FinalPing is one plan for your whole organization: ${usd(PLAN.monthly)} a month or ${usd(PLAN.yearly)} a year for up to ${PLAN.aircraft} aircraft and as many people as you have. Every alert channel and Ground Station support included. ${PLAN.trialDays}-day free trial.`,
 };
 
 const faqJsonLd = {

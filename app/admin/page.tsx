@@ -43,6 +43,7 @@ const STATUS_COLORS: Record<string, string> = {
 };
 
 const TIER_COLORS: Record<string, string> = {
+  org: "var(--text)",
   starter: "var(--text)",
   premium: "var(--text-2)",
   pro: "var(--warn)",
@@ -400,7 +401,7 @@ function LicensesTab() {
 // ── Create License Tab ────────────────────────────────────────────────────────
 function CreateLicenseTab() {
   const [email, setEmail] = useState("");
-  const [tier, setTier] = useState("starter");
+  const [tier, setTier] = useState("org");
   const [loading, setLoading] = useState(false);
   const [result, setResult] = useState<License | null>(null);
   const [error, setError] = useState("");
@@ -417,7 +418,7 @@ function CreateLicenseTab() {
       const data = await res.json();
       if (!res.ok) { setError(data.error ?? "Failed"); return; }
       setResult(data);
-      setEmail(""); setTier("starter");
+      setEmail(""); setTier("org");
     } catch {
       setError("Something went wrong.");
     } finally {
@@ -447,14 +448,8 @@ function CreateLicenseTab() {
           <div style={{ marginBottom: 20 }}>
             <label style={s.label}>Tier</label>
             <select style={{ ...s.select, width: "100%" }} value={tier} onChange={(e) => setTier(e.target.value)}>
-              <optgroup label="Personal (FP-)">
-                <option value="starter">Personal</option>
-              </optgroup>
-              <optgroup label="Teams (FPT-)">
-                <option value="team-starter">Team Starter</option>
-                <option value="team-premium">Team Premium</option>
-                <option value="team-pro">Team Pro</option>
-              </optgroup>
+              <option value="org">Organization</option>
+              <option value="starter">Personal (the plan before it)</option>
             </select>
           </div>
           <button

@@ -6,10 +6,56 @@ export type Me = {
   id: string;
   email: string;
   display_name: string | null;
+  /** The organization they work in, and what they are in it. Its owner is the one whose plan counts. */
+  org_name?: string;
+  org_role?: OrgRole;
   license_tier: string;
   /** "feeder" when the plan is the free one for feeding adsb.lol. */
   plan_source?: string | null;
   expires_at: string | null;
+};
+
+export type OrgRole = "owner" | "admin" | "member";
+
+export type OrgMember = {
+  id: string;
+  name: string;
+  email: string;
+  role: OrgRole;
+  you: boolean;
+  email_on: boolean;
+  sms_on: boolean;
+  joined_at: string | null;
+};
+
+export type OrgInvite = { id: string; email: string; role: "admin" | "member"; sent_at: string; expires_at: string };
+
+export type Org = {
+  name: string;
+  role: OrgRole;
+  /** How many people the plan covers, the owner included. null: any number. */
+  member_limit: number | null;
+  members: OrgMember[];
+  /** Empty for plain members, who may not see them. */
+  invites: OrgInvite[];
+};
+
+/** An invite just made. The link is shown once: only the email and this answer have it. */
+export type SentInvite = OrgInvite & { link: string; emailed: boolean };
+
+/** What one person gets on their own phone and email. */
+export type MyAlerts = {
+  email: string;
+  email_on: boolean;
+  phone: string | null;
+  sms_on: boolean;
+  muted: boolean;
+  /** null: every aircraft. */
+  aircraft_ids: string[] | null;
+  /** Events switched off, e.g. ["10nm", "takeoff"]. */
+  off_types: string[];
+  /** Which of "email" and "sms" the plan covers. */
+  channels: string[];
 };
 
 export type Aircraft = {
@@ -141,6 +187,8 @@ export type NotificationLog = {
   message: string;
   integration_type: string;
   status: string;
+  /** The person it went to, for alerts on somebody's own phone or email. null: a shared channel. */
+  recipient?: string | null;
   sent_at: string;
 };
 

@@ -19,6 +19,7 @@ type NotificationLog = {
 type TwoFAStatus = { email: boolean; sms: boolean; totp: boolean; phone: string | null; };
 
 const tierLabels: Record<string, string> = {
+  org: "Organization",
   starter: "Personal", premium: "Personal", pro: "Personal",
   "starter-yearly": "Personal", "premium-yearly": "Personal", "pro-yearly": "Personal",
   "team-starter": "Team Starter", "team-premium": "Team Premium", "team-pro": "Team Pro",

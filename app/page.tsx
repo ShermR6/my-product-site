@@ -1,3 +1,4 @@
+import { PLAN } from "@/lib/plan";
 import HomePage from "./components/HomePage";
 
 const orgJsonLd = {
@@ -18,15 +19,15 @@ const appJsonLd = {
   "@type": "SoftwareApplication",
   name: "FinalPing",
   applicationCategory: "BusinessApplication",
-  operatingSystem: "Web, Windows, macOS",
+  operatingSystem: "Web",
   url: "https://finalpingapp.com",
   description:
     "Real-time aircraft tracking and alert platform. Get proximity, landing, and takeoff alerts for your aircraft via Discord, Slack, SMS, and email.",
   offers: {
     "@type": "AggregateOffer",
     priceCurrency: "USD",
-    lowPrice: "11.99",
-    highPrice: "19.99",
+    lowPrice: String(PLAN.monthly),
+    highPrice: String(PLAN.yearly),
     offerCount: "2",
   },
 };

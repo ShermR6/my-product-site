@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import React from "react";
+import { PLAN, usd } from "@/lib/plan";
 
 export const metadata: Metadata = {
   title: "Help & Documentation",
@@ -112,7 +113,7 @@ const sections: Section[] = [
       },
       {
         q: "Is there a limit on text messages?",
-        a: "Yes, 100 texts per account each calendar month. The SMS card on the Integrations page shows how many have been sent this month. When the limit is reached, texts stop until the 1st of the next month; every other channel keeps working.",
+        a: "Yes, 500 texts each calendar month, shared by everyone in your organization (100 on the older Personal plan). An alert texted to three people counts as three. The SMS card on the Integrations page shows how many have been sent this month. When the limit is reached, texts stop until the 1st of the next month; every other channel keeps working.",
       },
     ],
   },
@@ -139,12 +140,34 @@ const sections: Section[] = [
     ],
   },
   {
+    id: "organization",
+    title: "Your Organization",
+    items: [
+      {
+        q: "How do I add other people?",
+        a: <>Open <A href="/app/organization">Organization</A> in the web app and enter their email address under Invite someone. They get a link that works for 7 days, and sign in or create an account with that same address. If the email doesn&apos;t reach them, use Copy link and send it yourself.</>,
+      },
+      {
+        q: "What can admins and members do?",
+        a: "Admins can change aircraft, the airport, alerts and channels, and invite or remove members. Members see all of that but can't change it; they choose only the alerts on their own phone and email. The owner is whoever the plan belongs to: they can do everything, choose who is an admin, and handle billing.",
+      },
+      {
+        q: "How do I get alerts on my own phone?",
+        a: "On the Organization page, switch on Text messages under My alerts, enter your mobile number with its country code, and save. Then press Test. You can limit it to certain aircraft or events, or mute it for a while. These come on top of the channels everyone shares, which are on the Integrations page.",
+      },
+      {
+        q: "I already had my own account. What happens to it when I join?",
+        a: "It stays saved, and any plan on it keeps alerting, but you won't see it while you are in someone else's organization. Leave on the Organization page and you are back in it. You can be in one other organization at a time.",
+      },
+    ],
+  },
+  {
     id: "billing",
     title: "Account & Billing",
     items: [
       {
         q: "What does the plan include?",
-        a: <>One plan with everything: up to 15 aircraft, all eight channels, Ground Station support and 100 text messages a month. It is $19.99 a month, or $143.88 a year, which works out to $11.99 a month (40% less). See <A href="/pricing">Pricing</A>.</>,
+        a: <>One plan with everything: up to {PLAN.aircraft} aircraft, as many people as you have, all eight channels, Ground Station support and {PLAN.smsPerMonth} text messages a month. It is {usd(PLAN.monthly)} a month, or {usd(PLAN.yearly)} a year. Subscriptions to the older Personal plan keep their price. See <A href="/pricing">Pricing</A>.</>,
       },
       {
         q: "Where do I manage billing, or cancel?",
@@ -160,7 +183,7 @@ const sections: Section[] = [
       },
       {
         q: "Can I switch between monthly and yearly billing?",
-        a: "Contact support at aircraftalerts@finalpingapp.com and we will switch your billing cycle. Yearly costs 40% less than monthly.",
+        a: "Contact support at aircraftalerts@finalpingapp.com and we will switch your billing cycle. Yearly costs the same as ten months.",
       },
     ],
   },
@@ -182,7 +205,7 @@ const sections: Section[] = [
       },
       {
         q: "I'm not getting alerts in one channel.",
-        a: "On Integrations, check that the channel is switched on and use Send test. On the Alerts page, check that its boxes are ticked and that quiet hours aren't on at that time. For text messages, check the number includes the country code and that this month's 100 texts aren't used up. For email, check your spam folder.",
+        a: "On Integrations, check that the channel is switched on and use Send test. On the Alerts page, check that its boxes are ticked and that quiet hours aren't on at that time. For text messages, check the number includes the country code and that this month's texts aren't used up. For email, check your spam folder.",
       },
       {
         q: "My plan shows as expired but I just renewed.",

@@ -31,10 +31,10 @@ export default function DownloadPage() {
       </div>
 
       <div className="panel" style={{ padding: 20, marginTop: 16 }}>
-        <h2 style={{ fontSize: 16, marginBottom: 8 }}>FinalPing for Teams</h2>
+        <h2 style={{ fontSize: 16, marginBottom: 8 }}>For flight schools, clubs and FBOs</h2>
         <p style={{ fontSize: 13, lineHeight: 1.7, margin: 0 }}>
-          The Teams edition for FBOs, ramp crews and flight schools is in development.{" "}
-          <Link href="/waitlist" style={{ color: "var(--text)" }}>Get notified when it launches</Link>.
+          One FinalPing account now covers a whole organization: invite your people, and each of them chooses their own alerts.{" "}
+          <Link href="/pricing" style={{ color: "var(--text)" }}>See the plan</Link>.
         </p>
       </div>
     </div>

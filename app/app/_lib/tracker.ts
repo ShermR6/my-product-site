@@ -1,6 +1,8 @@
 // Client for the tracker backend. Every call goes to this site's own
 // /api/tracker proxy, which attaches the user's tracker session on the server.
 
+import { allowedWithoutPlan } from "@/lib/planFree";
+
 export class ApiError extends Error {
   constructor(public readonly status: number, public readonly detail: string) {
     super(detail);
@@ -12,9 +14,8 @@ export const PAYWALL_EVENT = "fp-paywall";
 const NO_PLAN_TEXT = "Start your free trial to make changes.";
 
 // Accounts without a plan can look around the app but not change anything,
-// except their Ground Station device key: a receiver is set up before a plan.
+// except what lib/planFree.ts lists.
 let preview = false;
-const PREVIEW_WRITES = new Set(["ground/key/rotate"]);
 export function setPreview(on: boolean) {
   preview = on;
 }
@@ -42,7 +43,7 @@ function detailOf(body: unknown, fallback: string): string {
  */
 export async function api<T>(path: string, init: { method?: "GET" | "POST" | "PUT" | "DELETE"; body?: unknown } = {}): Promise<T> {
   const method = init.method ?? "GET";
-  if (preview && method !== "GET" && !PREVIEW_WRITES.has(path)) throw askToSubscribe();
+  if (preview && method !== "GET" && !allowedWithoutPlan(method, path)) throw askToSubscribe();
   let res: Response;
   try {
     res = await fetch(`/api/tracker/${path}`, {

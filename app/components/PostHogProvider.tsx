@@ -12,7 +12,10 @@ function PageView() {
 
   useEffect(() => {
     if (pathname && ph) {
-      const url = window.origin + pathname + (searchParams?.toString() ? `?${searchParams}` : "");
+      // Reset and invite links carry a token that must not end up in analytics.
+      const query = new URLSearchParams(searchParams?.toString());
+      for (const k of ["token", "email", "callbackUrl"]) query.delete(k);
+      const url = window.origin + pathname + (query.size ? `?${query}` : "");
       ph.capture("$pageview", { $current_url: url });
     }
   }, [pathname, searchParams, ph]);

@@ -1,7 +1,7 @@
 // app/pricing/faqs.ts
 // Shared between the pricing UI (PricingTabs) and the FAQPage JSON-LD in page.tsx.
 
-import { PLAN } from "@/lib/plan";
+import { PLAN, usd } from "@/lib/plan";
 
 export const faqs = [
   {
@@ -10,7 +10,15 @@ export const faqs = [
   },
   {
     q: "What is the difference between monthly and yearly?",
-    a: "Only the price. Monthly is $19.99 a month. Yearly is $143.88 charged once a year, which works out to $11.99 a month and saves 40%. Both include everything.",
+    a: `Only the price. Monthly is ${usd(PLAN.monthly)} a month. Yearly is ${usd(PLAN.yearly)} charged once a year, which is two months free. Both include everything.`,
+  },
+  {
+    q: "How many people can use it?",
+    a: "Everyone in your organization, at no extra charge. You invite people by email. Admins can change aircraft, the airport, alerts and channels; members can see all of it and choose which alerts reach their own phone and email. Billing stays with the person who started the plan.",
+  },
+  {
+    q: "I already have the Personal plan. What changes?",
+    a: "Nothing you have to act on. Your subscription keeps its price, its 15 aircraft and its 100 texts a month, and you can now invite two more people. For more people or more texts, contact us and we will move you to the Organization plan.",
   },
   {
     q: "Are there other plans or paid add-ons?",
@@ -22,11 +30,11 @@ export const faqs = [
   },
   {
     q: "Is there a limit on text message alerts?",
-    a: "Yes, 100 text messages a month per account, because each one has a carrier cost. Every other channel, including Discord, email, Slack, Microsoft Teams, Google Chat, Telegram and webhooks, has no monthly limit.",
+    a: "Yes, 500 text messages a month for the whole organization, because each one has a carrier cost. An alert texted to three people is three texts. Every other channel, including Discord, email, Slack, Microsoft Teams, Google Chat, Telegram and webhooks, has no monthly limit.",
   },
   {
     q: "What if I need more than 15 aircraft?",
-    a: "Contact us. Flight schools, FBOs and fleet operators are better served by FinalPing for Teams, which is in development, and we can arrange something in the meantime.",
+    a: "Contact us with how many you have and the airport they fly from, and we will set you up.",
   },
   {
     q: `How does the ${PLAN.refundDays}-day refund work?`,

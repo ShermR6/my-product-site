@@ -464,7 +464,7 @@ b .fa-token, strong .fa-token, .fa-token:has(b, strong) { font-weight: 700; bord
 .fa-log-event svg { flex: none; color: var(--muted); }
 .fa-log-event.strong svg { color: var(--text); }
 .fa-log-detail { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); font-size: 13px; font-variant-numeric: tabular-nums; }
-.fa-log-sends { display: inline-flex; gap: 12px; justify-content: flex-end; }
+.fa-log-sends { display: inline-flex; flex-wrap: wrap; gap: 4px 12px; justify-content: flex-end; }
 .fa-log-send { display: inline-flex; align-items: center; gap: 5px; color: var(--muted); }
 .fa-log-send.failed { color: var(--bad); font-size: 12.5px; font-weight: 500; }
 @media (max-width: 700px) {
@@ -498,3 +498,32 @@ b .fa-token, strong .fa-token, .fa-token:has(b, strong) { font-weight: 700; bord
 .fa-ms-chip button { border: none; background: none; color: var(--muted); cursor: pointer; display: inline-flex; padding: 2px; border-radius: 50%; }
 .fa-ms-chip button:hover { color: var(--text); }
 @media (max-width: 700px) { .fa-ms-btn { max-width: 150px; } }
+
+/* Organization */
+.fa-person { display: flex; align-items: center; gap: 12px; padding: 12px 0; border-top: 1px solid #1E1E1E; min-width: 0; }
+.fa-person-mark { width: 34px; height: 34px; flex: none; border-radius: 50%; background: #262626; font-size: 12px; font-weight: 700; display: inline-flex; align-items: center; justify-content: center; }
+.fa-person-who { flex: 1; min-width: 0; }
+.fa-person-who > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fa-person-own { display: inline-flex; align-items: center; gap: 8px; color: var(--muted); }
+.fp-app select.fa-person-role { width: 112px; height: 34px; padding: 0 10px; font-size: 13px; }
+.fa-invite-form { display: grid; grid-template-columns: minmax(0, 1fr) 120px auto; gap: 10px; }
+.fa-own { padding: 14px 0; border-top: 1px solid #1E1E1E; }
+.fa-own-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.fa-own-to { display: flex; gap: 10px; margin-top: 12px; }
+@media (max-width: 860px) {
+  .fa-person { flex-wrap: wrap; }
+  .fa-person-own { display: none; }
+  /* Their name gets the whole line; what can be done about them goes under it. */
+  .fa-person:has(.fa-btn) .fa-person-who { flex-basis: calc(100% - 60px); }
+  .fa-person-role, .fa-person > .fa-btn:first-of-type { margin-left: auto; }
+  .fa-person-role + .fa-btn:first-of-type { margin-left: 0; }
+  .fa-invite-form { grid-template-columns: minmax(0, 1fr) auto; }
+  .fa-invite-form svg { flex: none; }
+  .fa-invite-form > :first-child { grid-column: 1 / -1; }
+}
+
+/* Nine sections only just fit a small laptop or a tablet on its side. */
+@media (min-width: 861px) and (max-width: 1020px) {
+  .fa-brand span { display: none; }
+  .fa-pill { padding: 7px 8px; font-size: 12px; }
+}

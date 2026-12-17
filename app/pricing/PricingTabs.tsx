@@ -8,25 +8,26 @@ import { useRouter } from "next/navigation";
 import { motion } from "framer-motion";
 import NumberFlow from "@number-flow/react";
 import { Check } from "lucide-react";
-import { PLAN, type Billing } from "@/lib/plan";
+import { PLAN, usd, type Billing } from "@/lib/plan";
 import { faqs } from "./faqs";
 
 const INCLUDED = [
   `Track up to ${PLAN.aircraft} aircraft`,
+  "Everyone in your organization, with no charge per person",
+  "Admins run the aircraft and channels, members just look",
+  "Each person picks the alerts on their own phone and email",
   "Unlimited alert distances, set per airport or per aircraft",
   "Landing and takeoff alerts",
   "Live map with runways and approach paths",
   "Discord, email, Slack, Microsoft Teams and Google Chat",
   "Telegram and webhooks",
-  `Text message alerts, ${PLAN.smsPerMonth} a month`,
+  `Text message alerts, ${PLAN.smsPerMonth} a month between you`,
   "Choose which alerts go to which channel",
   "Your own alert wording, plus quiet hours",
   "Alert history with CSV export",
   "Ground Station support for your own receiver",
   "Runs in your browser, nothing to install",
 ];
-
-const usd = (n: number) => `$${n.toFixed(2)}`;
 
 export default function PricingTabs() {
   const [billing, setBilling] = useState<Billing>("monthly");
@@ -67,9 +68,9 @@ export default function PricingTabs() {
     <div style={{ paddingBottom: 80 }}>
       {/* ── Header ── */}
       <div className="pricing-head">
-        <h1>One plan. Everything included.</h1>
+        <h1>One plan for your whole organization.</h1>
         <p className="pricing-sub">
-          Try it free for {PLAN.trialDays} days. {PLAN.refundDays}-day money-back guarantee. Cancel anytime.
+          For flight schools, clubs and FBOs. Try it free for {PLAN.trialDays} days. {PLAN.refundDays}-day money-back guarantee. Cancel anytime.
         </p>
 
         <div style={{ display: "flex", justifyContent: "center", marginTop: 22 }}>
@@ -132,7 +133,7 @@ export default function PricingTabs() {
             <span style={{ fontSize: 46, fontWeight: 900, letterSpacing: "-0.02em", color: "var(--text)", lineHeight: 1 }}>
               <NumberFlow
                 value={yearly ? PLAN.yearlyPerMonth : PLAN.monthly}
-                format={{ style: "currency", currency: "USD", minimumFractionDigits: 2, maximumFractionDigits: 2 }}
+                format={{ style: "currency", currency: "USD", minimumFractionDigits: yearly ? 2 : 0, maximumFractionDigits: 2 }}
               />
             </span>
             <span style={{ fontSize: 14, fontWeight: 600, color: "var(--muted)" }}>/mo</span>
@@ -145,7 +146,7 @@ export default function PricingTabs() {
           </div>
 
           <p style={{ fontSize: 14, color: "var(--text-2)", lineHeight: 1.6, margin: "20px 0 22px" }}>
-            Know when your aircraft is inbound, on final and on the ground, wherever you want the alert.
+            Everyone who needs to know an aircraft is inbound, on final or on the ground finds out, wherever they want the alert.
           </p>
 
           <button
@@ -212,11 +213,10 @@ export default function PricingTabs() {
         <div className="panel" style={{ padding: 22 }}>
           <h2 style={{ fontSize: 16, marginBottom: 8 }}>More than {PLAN.aircraft} aircraft?</h2>
           <p style={{ fontSize: 13, lineHeight: 1.7, margin: "0 0 12px" }}>
-            Flight schools, FBOs and fleet operators: tell us how many aircraft and people you have and we will set you up. FinalPing for Teams, with shared tracking for a whole crew, is in development.
+            Tell us how many you have and which airport they fly from, and we will set you up.
           </p>
           <div style={{ display: "flex", gap: 16, flexWrap: "wrap", fontSize: 13 }}>
             <Link href="/contact" style={{ color: "var(--text)", textDecoration: "underline" }}>Contact us</Link>
-            <Link href="/waitlist" style={{ color: "var(--text)", textDecoration: "underline" }}>Teams waitlist</Link>
           </div>
         </div>
       </div>

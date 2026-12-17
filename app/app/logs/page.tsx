@@ -8,7 +8,7 @@
 // with each channel's logo, and only a failed delivery stands out.
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { CircleAlert, Check, Download, PlaneLanding, PlaneTakeoff, Target, X } from "lucide-react";
+import { CircleAlert, Check, Download, PlaneLanding, PlaneTakeoff, Target, Users, X } from "lucide-react";
 import { useTracker } from "../_lib/store";
 import { api, errorText } from "../_lib/tracker";
 import { airportRings, CHANNELS, channelLabel, clock, dayLabel, eventLabel, parseUtc, ringKey } from "../_lib/format";
@@ -31,7 +31,9 @@ function queryOf(page: number, limit: number, f: { aircraft: string[]; event: st
 }
 
 /** One alert: the same aircraft, event and moment, whichever channels it went to. */
-type Alert = { key: string; at: Date; tail: string; type: string; message: string; sends: { channel: string; ok: boolean }[] };
+type Alert = { key: string; at: Date; tail: string; type: string; message: string; sends: Send[] };
+/** One delivery. `to` is the person, for alerts on somebody's own phone or email; null for a shared channel. */
+type Send = { channel: string; to: string | null; ok: boolean };
 type Flight = { key: string; tail: string; alerts: Alert[] };
 type Day = { key: string; title: string; alerts: Alert[] };
 
@@ -49,7 +51,8 @@ function alertsOf(rows: NotificationLog[]): Alert[] {
       map.set(key, a);
       out.push(a);
     }
-    if (!a.sends.some((x) => x.channel === n.integration_type)) a.sends.push({ channel: n.integration_type, ok: delivered(n) });
+    const to = n.recipient ?? null;
+    if (!a.sends.some((x) => x.channel === n.integration_type && x.to === to)) a.sends.push({ channel: n.integration_type, to, ok: delivered(n) });
   }
   return out;
 }
@@ -144,13 +147,28 @@ function EventBadge({ type }: { type: string }) {
   );
 }
 
-function Sends({ sends }: { sends: Alert["sends"] }) {
+/** Where an alert went: each shared channel, then the people it reached on
+ *  their own phone or email as one entry. Anyone it did not reach is named. */
+function Sends({ sends }: { sends: Send[] }) {
+  const reached = sends.filter((x) => x.to && x.ok);
+  const people = [...new Set(reached.map((x) => x.to))];
+  const own = reached.map((x) => `${x.to}: ${channelLabel(x.channel)}`).join("\n");
   return (
     <span className="fa-log-sends">
-      {sends.map((x) => (
+      {sends.filter((x) => !x.to).map((x) => (
         <span key={x.channel} className={`fa-log-send${x.ok ? "" : " failed"}`} title={`${channelLabel(x.channel)}: ${x.ok ? "delivered" : "failed"}`}>
           <ChannelIcon type={x.channel} size={15} />
           {x.ok ? <Check size={13} aria-label="delivered" /> : <><CircleAlert size={13} aria-hidden="true" />Failed</>}
+        </span>
+      ))}
+      {people.length > 0 && (
+        <span className="fa-log-send" title={own} aria-label={`Delivered to ${people.join(", ")}`}>
+          <Users size={15} aria-hidden="true" />{people.length === 1 ? people[0] : `${people.length} people`}
+        </span>
+      )}
+      {sends.filter((x) => x.to && !x.ok).map((x) => (
+        <span key={`${x.channel}|${x.to}`} className="fa-log-send failed" title={`${channelLabel(x.channel)} to ${x.to}: failed`}>
+          <ChannelIcon type={x.channel} size={15} /><CircleAlert size={13} aria-hidden="true" />{x.to}
         </span>
       ))}
     </span>
@@ -238,10 +256,10 @@ export default function LogsPageView() {
         if (p >= r.pages) break;
       }
       const lines = [
-        ["Time", "Aircraft", "Event", "Channel", "Status", "Message"].map(csvCell).join(","),
+        ["Time", "Aircraft", "Event", "Channel", "Sent to", "Status", "Message"].map(csvCell).join(","),
         ...all.map((n) => [
           parseUtc(n.sent_at)?.toISOString() ?? n.sent_at, n.aircraft_tail, eventLabel(n.alert_type), channelLabel(n.integration_type),
-          delivered(n) ? "Delivered" : "Failed", n.message ?? "",
+          n.recipient ?? "", delivered(n) ? "Delivered" : "Failed", n.message ?? "",
         ].map(csvCell).join(",")),
       ];
       const url = URL.createObjectURL(new Blob(["﻿" + lines.join("\r\n")], { type: "text/csv;charset=utf-8" }));

@@ -3,18 +3,20 @@
 // The web app's frame: top bar with the section pills, the live strip, the
 // page, and bottom tabs on a phone. Also the states that replace the page
 // entirely: still loading, plan expired, signed out. An account with no plan
-// yet sees the whole app as a read-only preview.
+// yet sees the whole app as a read-only preview, and a plain member of an
+// organization can look at its settings but not change them.
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { signOut } from "next-auth/react";
 import { useEffect, useState } from "react";
-import { Bell, ChevronDown, CreditCard, Home, LogOut, Map as MapIcon, MoreHorizontal, Plane, Globe } from "lucide-react";
+import { Bell, ChevronDown, CreditCard, Home, LogOut, Map as MapIcon, MoreHorizontal, Plane, Globe, Users } from "lucide-react";
 import { TrackerProvider, useTracker } from "../_lib/store";
-import { PAYWALL_EVENT } from "../_lib/tracker";
+import { api, PAYWALL_EVENT } from "../_lib/tracker";
 import { clockSeconds, etaText, inboundOf, nm, planOf, recentAlertsFor, ringsFor, ringKey, stageOf, STAGE_LABEL } from "../_lib/format";
 import { Logo, Btn, Tail } from "./kit";
-import { PLAN as OFFER } from "@/lib/plan";
+import { PLAN as OFFER, usd } from "@/lib/plan";
+import type { Org } from "../_lib/types";
 
 const SECTIONS = [
   { href: "/app", label: "Dashboard" },
@@ -25,7 +27,13 @@ const SECTIONS = [
   { href: "/app/integrations", label: "Integrations" },
   { href: "/app/logs", label: "Logs" },
   { href: "/app/ground-station", label: "Ground Station" },
+  { href: "/app/organization", label: "Organization" },
 ];
+
+/** Where only an admin of the organization can change things. */
+const ADMIN_PAGES = ["/app/aircraft", "/app/airport", "/app/alerts", "/app/integrations", "/app/ground-station"];
+/** Pages that decide for themselves what may be done on them. */
+const UNLOCKED_PAGES = ["/app/organization"];
 
 function isActive(pathname: string, href: string) {
   return href === "/app" ? pathname === "/app" : pathname === href || pathname.startsWith(href + "/");
@@ -41,22 +49,23 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
   );
 }
 
-// Preview lock. These are the things a person can operate on a page...
+// The lock on pages someone may not change: a preview, or a plain member of an
+// organization. These are the things a person can operate on a page...
 const CONTROLS = "button, input, select, textarea, label, summary, [role='button'], [role='switch'], [role='checkbox'], [role='tab'], [contenteditable='true']";
 // ...and these are the places where operating them only changes the view.
-const VIEW_ONLY = ".fa-mapcard, .fa-map-full";
+const VIEW_ONLY = ".fa-mapcard, .fa-map-full, [data-view-only]";
 // Links inside a page that exist to start setting something up ("Set up
 // airport", "Add one", "Connect a channel"). In preview they open the trial
 // prompt where they are instead of going to a screen that cannot be used.
 const SETUP_LINKS = "a[href^='/app/airport'], a[href^='/app/integrations'], a[href*='add=1']";
 
 /**
- * In preview the page can be read, scrolled and navigated, but its controls do
- * nothing except open the trial prompt, and neither do its setup links. Other
+ * A locked page can be read, scrolled and navigated, but its controls do
+ * nothing except open the prompt that says why, and neither do its setup links. Other
  * links still work. The listeners sit in the capture phase, so the page's own
  * handlers never see the event.
  */
-function usePreviewLock(active: boolean) {
+function useLock(active: boolean) {
   const [root, setRoot] = useState<HTMLElement | null>(null);
 
   useEffect(() => {
@@ -111,7 +120,10 @@ function Frame({ children }: { children: React.ReactNode }) {
   const t = useTracker();
   const pathname = usePathname() ?? "/app";
   const preview = t.me?.license_tier === "free";
-  const lockRef = usePreviewLock(preview);
+  const joined = !!t.me?.org_role && t.me.org_role !== "owner";
+  const onAdminPage = ADMIN_PAGES.some((h) => isActive(pathname, h));
+  const memberLock = t.me?.org_role === "member" && onAdminPage;
+  const lockRef = useLock((preview || memberLock) && !UNLOCKED_PAGES.some((h) => isActive(pathname, h)));
 
   useEffect(() => {
     if (t.blocked === "signedout") {
@@ -119,18 +131,24 @@ function Frame({ children }: { children: React.ReactNode }) {
     }
   }, [t.blocked, pathname]);
 
-  if (t.blocked === "expired") {
+  // An invite can be taken with no plan, or one that has ended.
+  if (pathname === "/app/join") {
     return (
       <>
         <TopBar pathname={pathname} bare />
-        <FullMessage title="Your plan has ended">
-          <p className="fa-sub" style={{ marginBottom: 20 }}>Renew it to pick up tracking where you left off. Your aircraft and settings are still here.</p>
-          <Link className="fa-btn primary" href="/dashboard?tab=billing">Go to billing</Link>
-        </FullMessage>
+        <main className="fa-main">{children}</main>
       </>
     );
   }
 
+  if (t.blocked === "expired") {
+    return (
+      <>
+        <TopBar pathname={pathname} bare />
+        <PlanEnded />
+      </>
+    );
+  }
 
   if (!t.loaded) {
     return (
@@ -151,8 +169,16 @@ function Frame({ children }: { children: React.ReactNode }) {
   return (
     <>
       <TopBar pathname={pathname} />
-      {preview ? <Preview /> : <LiveStrip />}
+      {!preview ? <LiveStrip /> : joined ? <OrgWithoutPlan name={t.me?.org_name} /> : <Preview />}
+      {memberLock && !preview && <AskAnAdmin />}
       <main className="fa-main" ref={lockRef}>
+        {memberLock && (
+          <div className="fa-page" style={{ paddingBottom: 0 }}>
+            <div className="fa-banner" role="note">
+              <span>Only an admin of {t.me?.org_name} can change this page. Your own alerts are under <Link href="/app/organization" style={{ fontWeight: 600, textDecoration: "underline" }}>Organization</Link>.</span>
+            </div>
+          </div>
+        )}
         {t.offline && (
           <div className="fa-page" style={{ paddingBottom: 0 }}>
             <div className="fa-banner warn" role="status">Can&apos;t reach the tracker right now. Showing the last data received; retrying.</div>
@@ -161,6 +187,91 @@ function Frame({ children }: { children: React.ReactNode }) {
         {children}
       </main>
       <BottomTabs pathname={pathname} />
+    </>
+  );
+}
+
+/** The plan has lapsed. Someone in another person's organization can't renew it, only leave. */
+function PlanEnded() {
+  const [org, setOrg] = useState<Org | null>(null);
+  const [busy, setBusy] = useState(false);
+  useEffect(() => { api<Org>("org").then(setOrg).catch(() => {}); }, []);
+
+  if (org && org.role !== "owner") {
+    const leave = async () => {
+      setBusy(true);
+      try {
+        await api("org/leave", { method: "POST" });
+        window.location.href = "/app";
+      } catch { setBusy(false); }
+    };
+    const owner = org.members.find((m) => m.role === "owner");
+    return (
+      <FullMessage title={`${org.name}'s plan has ended`}>
+        <p className="fa-sub" style={{ marginBottom: 20 }}>
+          Ask {owner ? `${owner.name} (${owner.email})` : "its owner"} to renew it. Or leave the organization to go back to your own account.
+        </p>
+        <Btn disabled={busy} onClick={leave}>{busy ? "Leaving…" : `Leave ${org.name}`}</Btn>
+      </FullMessage>
+    );
+  }
+  return (
+    <FullMessage title="Your plan has ended">
+      <p className="fa-sub" style={{ marginBottom: 20 }}>Renew it to pick up tracking where you left off. Your aircraft and settings are still here.</p>
+      <Link className="fa-btn primary" href="/dashboard?tab=billing">Go to billing</Link>
+    </FullMessage>
+  );
+}
+
+/** Open while something is being asked: a locked control was used (PAYWALL_EVENT). */
+function useAsking() {
+  const [asking, setAsking] = useState(false);
+
+  useEffect(() => {
+    const open = () => setAsking(true);
+    window.addEventListener(PAYWALL_EVENT, open);
+    return () => window.removeEventListener(PAYWALL_EVENT, open);
+  }, []);
+
+  useEffect(() => {
+    if (!asking) return;
+    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") setAsking(false); };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [asking]);
+
+  return [asking, setAsking] as const;
+}
+
+function Notice({ title, children, onClose }: { title: string; children: React.ReactNode; onClose: () => void }) {
+  return (
+    <div className="fa-overlay" onClick={onClose}>
+      <div className="fa-modal" role="dialog" aria-modal="true" aria-label={title} onClick={(e) => e.stopPropagation()}>
+        <h2>{title}</h2>
+        <p className="fa-sub" style={{ marginTop: 0 }}>{children}</p>
+        <div className="fa-modal-actions"><Btn variant="primary" onClick={onClose}>OK</Btn></div>
+      </div>
+    </div>
+  );
+}
+
+/** A plain member used a control on a page only admins may change. */
+function AskAnAdmin() {
+  const [asking, setAsking] = useAsking();
+  if (!asking) return null;
+  return <Notice title="Only an admin can change this" onClose={() => setAsking(false)}>Ask an admin of your organization. The Organization page shows who they are, and has the alerts on your own phone and email, which are yours to change.</Notice>;
+}
+
+/** In an organization whose owner has no plan: nothing here is this person's to buy. */
+function OrgWithoutPlan({ name }: { name?: string }) {
+  const [asking, setAsking] = useAsking();
+  return (
+    <>
+      <div className="fa-strip fa-trialbar" role="status">
+        <span className="fa-trialbar-tag">No plan</span>
+        <span>{name} has no plan right now, so nothing is tracked and no alerts go out. Ask its owner to start one.</span>
+      </div>
+      {asking && <Notice title="This organization has no plan" onClose={() => setAsking(false)}>Its owner can start one from their own account. To go back to your own account, leave on the Organization page.</Notice>}
     </>
   );
 }
@@ -199,20 +310,7 @@ function useStartTrial() {
  */
 function Preview() {
   const trial = useStartTrial();
-  const [asking, setAsking] = useState(false);
-
-  useEffect(() => {
-    const open = () => setAsking(true);
-    window.addEventListener(PAYWALL_EVENT, open);
-    return () => window.removeEventListener(PAYWALL_EVENT, open);
-  }, []);
-
-  useEffect(() => {
-    if (!asking) return;
-    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") setAsking(false); };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [asking]);
+  const [asking, setAsking] = useAsking();
 
   return (
     <>
@@ -228,7 +326,7 @@ function Preview() {
             <h2 id="fa-trial-title">Start your {OFFER.trialDays}-day free trial</h2>
             <p className="fa-sub" style={{ marginTop: 0 }}>
               You can look around for as long as you like. To add aircraft, set your airport and get alerts, start a plan:
-              ${OFFER.monthly.toFixed(2)} a month after the trial, or ${OFFER.yearlyPerMonth.toFixed(2)} a month billed yearly, with everything included.
+              {usd(OFFER.monthly)} a month after the trial, or {usd(OFFER.yearly)} a year, for {OFFER.aircraft} aircraft and everyone in your organization.
             </p>
             <p className="fa-note" style={{ marginTop: 12 }}>The trial needs a card. Nothing is charged until it ends, and you can cancel before then.</p>
             <p className="fa-note" style={{ marginTop: 8 }}>
@@ -308,7 +406,9 @@ function TopBar({ pathname, bare }: { pathname: string; bare?: boolean }) {
           <div className="fa-menu-head">
             <div style={{ fontSize: 13.5, fontWeight: 600, overflow: "hidden", textOverflow: "ellipsis" }}>{t.me?.email ?? "Signed in"}</div>
             {t.me && <div className="fa-note">{t.me.license_tier === "free" ? "Preview, no plan yet" : t.me.plan_source === "feeder" ? "Feeder plan, free for feeding adsb.lol" : `${planOf(t.me.license_tier).name} plan`}</div>}
+            {t.me?.org_role && t.me.org_role !== "owner" && <div className="fa-note">{t.me.org_role === "admin" ? "Admin" : "Member"} of {t.me.org_name}</div>}
           </div>
+          <Link href="/app/organization" role="menuitem"><Users size={15} aria-hidden="true" />Organization</Link>
           <Link href="/dashboard" role="menuitem"><CreditCard size={15} aria-hidden="true" />Account and billing</Link>
           <Link href="/" role="menuitem"><Globe size={15} aria-hidden="true" />finalpingapp.com</Link>
           <button role="menuitem" onClick={() => signOut({ callbackUrl: "/" })}><LogOut size={15} aria-hidden="true" />Sign out</button>
@@ -358,7 +458,7 @@ function BottomTabs({ pathname }: { pathname: string }) {
     { href: "/app/aircraft", label: "Aircraft", icon: Plane },
     { href: "/app/alerts", label: "Alerts", icon: Bell },
   ];
-  const inMore = ["/app/airport", "/app/integrations", "/app/logs", "/app/ground-station"].some((h) => isActive(pathname, h));
+  const inMore = ["/app/airport", "/app/integrations", "/app/logs", "/app/ground-station", "/app/organization"].some((h) => isActive(pathname, h));
 
   return (
     <>
@@ -379,6 +479,7 @@ function BottomTabs({ pathname }: { pathname: string }) {
             <Link href="/app/integrations">Integrations</Link>
             <Link href="/app/logs">Logs</Link>
             <Link href="/app/ground-station">Ground Station</Link>
+            <Link href="/app/organization">Organization</Link>
             <Link href="/dashboard">Account and billing</Link>
             <button onClick={() => signOut({ callbackUrl: "/" })}>Sign out</button>
           </div>

@@ -27,7 +27,7 @@ export default function TermsPage() {
 
         <h2>3. License Keys and Subscriptions</h2>
         <p>Access to the Software requires a valid license key purchased through FinalPingApp's authorized checkout. Your 30-day access period begins upon first activation in the desktop application, not at the time of purchase.</p>
-        <p>License keys are personal to you and may not be sold, transferred, sublicensed, or shared with any third party. FinalPingApp reserves the right to revoke license keys used in violation of these Terms without refund.</p>
+        <p>License keys are personal to you and may not be sold, transferred, sublicensed, or shared with any third party. If your plan covers more than one person, you may invite people from your own organization to use your account through the Organization page, and you are responsible for their use of it. FinalPingApp reserves the right to revoke license keys used in violation of these Terms without refund.</p>
         <p>Subscriptions renew automatically at the end of each billing period unless canceled prior to the renewal date. You are responsible for canceling your subscription before renewal if you do not wish to be charged. FinalPingApp is not liable for charges resulting from failure to cancel.</p>
         <p>FinalPingApp offers a 14-day money-back guarantee on your first subscription payment. Refund requests must be submitted within 14 days of that payment by contacting support. After 14 days, all fees are non-refundable. Renewal charges are not eligible for refund. This applies to subscriptions that begin on or after November 14, 2026; earlier purchases keep the 30-day guarantee they were sold with.</p>
 

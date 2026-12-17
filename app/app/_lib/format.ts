@@ -230,7 +230,9 @@ export function channelLabel(type: string): string {
 
 /** What each plan includes. Display only: the backend enforces the real limits. */
 export const PLAN: Record<string, { name: string; aircraft: number | null; rings: number | null; integrations: number | null; channels: string[] }> = {
-  // One plan. "premium" and "pro" are names older licences still carry.
+  // The plan sold since 16 December 2026.
+  org: { name: "Organization", aircraft: 15, rings: null, integrations: null, channels: ["discord", "email", "slack", "teams", "google_chat", "sms", "telegram", "webhook"] },
+  // The plan before it. "premium" and "pro" are names older licences still carry.
   starter: { name: "Personal", aircraft: 15, rings: null, integrations: null, channels: ["discord", "email", "slack", "teams", "google_chat", "sms", "telegram", "webhook"] },
   premium: { name: "Personal", aircraft: 15, rings: null, integrations: null, channels: ["discord", "email", "slack", "teams", "google_chat", "sms", "telegram", "webhook"] },
   pro: { name: "Personal", aircraft: 15, rings: null, integrations: null, channels: ["discord", "email", "slack", "teams", "google_chat", "sms", "telegram", "webhook"] },

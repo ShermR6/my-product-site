@@ -360,20 +360,7 @@
 .fh-meter { height: 10px; border-radius: 999px; background: #555555; }
 .fh-meter.fast { width: 30%; background: var(--fh-text); }
 
-/* teams */
-.fh-arrival { border-radius: 14px; background: var(--fh-row); padding: 18px; display: flex; flex-direction: column; gap: 14px; }
-.fh-arrival-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; }
-.fh-arrival-kicker { font-family: var(--mono); font-size: 12px; font-weight: 600; letter-spacing: 1.2px; text-transform: uppercase; color: var(--fh-muted); }
-.fh-arrival-title { font-size: 18px; font-weight: 700; letter-spacing: -0.02em; color: var(--fh-text); }
-.fh-claimed {
-  display: inline-flex; align-items: center; gap: 6px;
-  padding: 5px 12px;
-  border-radius: 999px;
-  background: rgba(255, 255, 255, 0.08);
-  border: 1px solid rgba(255, 255, 255, 0.35);
-  font-size: 12px; font-weight: 600;
-  color: var(--fh-text);
-}
+/* organization */
 .fh-person { display: inline-flex; align-items: center; gap: 10px; font-size: 13.5px; color: var(--fh-text-2); }
 .fh-avatar {
   width: 28px; height: 28px; flex-shrink: 0;
@@ -383,8 +370,6 @@
   font-size: 11px; font-weight: 700;
   display: inline-flex; align-items: center; justify-content: center;
 }
-.fh-duty { display: flex; flex-direction: column; gap: 4px; margin-top: 8px; }
-.fh-duty .fh-card-title { padding: 4px 4px 8px; }
 .fh-duty-row {
   display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
   gap: 8px 14px;
@@ -392,13 +377,7 @@
   border-top: 1px solid var(--fh-line);
 }
 .fh-duty-row .fh-person { font-weight: 600; color: var(--fh-text); }
-.fh-duty-note {
-  display: flex; align-items: center; gap: 10px;
-  padding: 12px 4px 2px;
-  border-top: 1px solid var(--fh-line);
-  font-size: 12.5px;
-  color: var(--fh-muted);
-}
+.fh-crew-own { display: inline-flex; align-items: center; gap: 10px; color: var(--fh-muted); }
 
 /* ── Closing ── */
 .fh-cta { background: var(--fh-bg); border-top: 1px solid #1C1C1C; padding: 128px 24px; text-align: center; }

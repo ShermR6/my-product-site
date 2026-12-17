@@ -4,7 +4,7 @@
 import Image from "next/image";
 import Link from "next/link";
 import {
-  ArrowRight, Check, Clock, Moon, Plus,
+  ArrowRight, Check, Mail, MessageSquare, Moon, Plus,
 } from "lucide-react";
 import ChannelIcon from "../app/_components/ChannelIcon";
 import "../home.css";
@@ -38,6 +38,13 @@ const LOG_ROWS = [
   { what: "N64423 · 5 nm from KDTO", how: "Held · quiet hours · 05:12", held: true },
 ];
 
+const CREW = [
+  { mark: "CI", who: "Chief instructor", gets: "Every aircraft, every alert", role: "Owner", email: true, text: false },
+  { mark: "DS", who: "Dispatch", gets: "Landings and takeoffs", role: "Admin", email: true, text: true },
+  { mark: "LC", who: "Line crew", gets: "5 nm and 2 nm, by text", role: "Member", email: false, text: true },
+  { mark: "SI", who: "Instructor", gets: "N172AK and N64423 only", role: "Member", email: false, text: true },
+];
+
 function Bullets({ items }: { items: string[] }) {
   return (
     <ul className="fh-list">
@@ -66,13 +73,13 @@ export default function HomePage() {
       {/* ── Hero ── */}
       <section className="fh-hero">
         <div className="fh-wrap">
-          <p className="fh-eyebrow">Aircraft arrival alerts</p>
+          <p className="fh-eyebrow">For flight schools, clubs and FBOs</p>
           <h1>
             Know when your aircraft is <em>on final</em>
           </h1>
           <p className="fh-lede">
-            FinalPing watches the tail numbers you care about and messages you as they close in on your airport, then
-            again when they land.
+            FinalPing watches your tail numbers and tells everyone who needs to know as they close in on your airport,
+            then again when they land.
           </p>
           <div className="fh-actions">
             <Link href="/app" className="fh-btn primary">
@@ -298,53 +305,45 @@ export default function HomePage() {
         </div>
       </section>
 
-      {/* ── 7 · Teams ── */}
+      {/* ── 7 · Organization ── */}
       <section className="fh-section">
         <div className="fh-wrap fh-split flip">
           <div className="fh-copy">
-            <p className="fh-eyebrow">FinalPing for Teams · coming soon</p>
+            <p className="fh-eyebrow">Your organization</p>
             <h2>One aircraft inbound. The whole crew knows.</h2>
             <p className="fh-body">
-              Built for flight schools, FBOs and line crews. Alerts route to whoever is on duty, someone claims the
-              arrival, and if nobody does it escalates before the aircraft is on the ramp.
+              Invite your instructors, dispatchers and line crew by email. Everyone shares the same aircraft, map and
+              history, and each person chooses which alerts reach their own phone.
             </p>
             <Bullets items={[
-              "Shift schedule and on-duty routing",
-              "Claim an arrival so two people do not walk out",
-              "Escalation when an alert goes unanswered",
+              "As many people as you have, at no extra charge",
+              "Admins run the setup, members just look",
+              "Everyone picks their own aircraft and events",
             ]} />
-            <Link href="/waitlist" className="fh-btn ghost small">
-              Join the Teams waitlist
+            <Link href="/pricing" className="fh-btn ghost small">
+              See the plan
               <ArrowRight size={15} strokeWidth={2.5} aria-hidden="true" />
             </Link>
           </div>
           <div className="fh-art" aria-hidden="true">
             <div className="fh-card" style={{ gap: 6 }}>
-              <div className="fh-arrival">
-                <div className="fh-arrival-head">
-                  <div>
-                    <div className="fh-arrival-kicker">Arrival</div>
-                    <div className="fh-arrival-title">N172AK · 5 nm from KDTO</div>
-                  </div>
-                  <span className="fh-claimed"><Check size={12} strokeWidth={3.5} />Claimed</span>
-                </div>
-                <div className="fh-person"><span className="fh-avatar">LC</span>Line crew has this one</div>
+              <div className="fh-card-head" style={{ paddingBottom: 10 }}>
+                <span className="fh-card-title">People</span>
+                <span className="fh-card-meta">Your flight school</span>
               </div>
-              <div className="fh-duty">
-                <div className="fh-card-title">On duty now</div>
-                <div className="fh-duty-row">
-                  <span className="fh-person"><span className="fh-avatar">LC</span>Line crew</span>
-                  <span className="fh-card-meta">SMS · until 18:00</span>
+              {CREW.map((p) => (
+                <div key={p.who} className="fh-duty-row">
+                  <span className="fh-person">
+                    <span className="fh-avatar">{p.mark}</span>
+                    <span><span className="fh-row-title" style={{ display: "block" }}>{p.who}</span><span className="fh-row-sub">{p.gets}</span></span>
+                  </span>
+                  <span className="fh-crew-own">
+                    {p.email && <Mail size={15} />}
+                    {p.text && <MessageSquare size={15} />}
+                    <span className="fh-card-meta">{p.role}</span>
+                  </span>
                 </div>
-                <div className="fh-duty-row">
-                  <span className="fh-person"><span className="fh-avatar">DS</span>Dispatch</span>
-                  <span className="fh-card-meta">Slack · until 18:00</span>
-                </div>
-                <div className="fh-duty-note">
-                  <Clock size={15} strokeWidth={2} style={{ flexShrink: 0 }} />
-                  Unclaimed after 10 minutes, it escalates to the owner
-                </div>
-              </div>
+              ))}
             </div>
           </div>
         </div>

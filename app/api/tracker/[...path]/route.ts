@@ -15,6 +15,9 @@ import {
   TRACKER_URL, TRACKER_COOKIE, TRACKER_COOKIE_MAX_AGE, TRACKER_ORIGIN_HEADERS,
   TrackerAuthError, mintTrackerToken, packTrackerCookie, unpackTrackerCookie,
 } from "@/lib/trackerSession";
+import { allowedWithoutPlan } from "@/lib/planFree";
+import { rateLimit } from "@/lib/rateLimit";
+import { deliverInvite } from "@/lib/orgInvite";
 
 export const dynamic = "force-dynamic";
 
@@ -37,9 +40,12 @@ const ALLOWED: { prefix: string; methods: Method[]; exact?: boolean }[] = [
   { prefix: "ground/range", methods: ["GET"], exact: true },
   { prefix: "ground/key", methods: ["GET"], exact: true },
   { prefix: "ground/key/rotate", methods: ["POST"], exact: true },
+  { prefix: "org", methods: ["GET", "POST", "PUT", "DELETE"] },
 ];
 
 const SEGMENT = /^[A-Za-z0-9._~-]+$/;
+/** Making an invite, or sending one again. */
+const INVITE = /^org\/invites(\/[^/]+\/resend)?$/;
 const NO_PLAN = "Start your free trial to make changes.";
 
 function isAllowed(path: string, method: Method): boolean {
@@ -125,11 +131,8 @@ async function handle(req: NextRequest, ctx: { params: Promise<{ path: string[] 
     };
 
     // Changes need a plan. The backend's own answer decides, so this always
-    // agrees with what the app shows.
-    // The one exception is replacing the Ground Station device key: someone
-    // without a plan may run a receiver (to feed) and must be able to revoke
-    // a key that has been seen.
-    if (method !== "GET" && path !== "ground/key/rotate") {
+    // agrees with what the app shows. lib/planFree.ts has the exceptions.
+    if (method !== "GET" && !allowedWithoutPlan(method, path)) {
       const who = await send("GET", "user/me", "", undefined);
       if (who === "expired") return json({ detail: "license_expired" }, 402);
       if (who.ok) {
@@ -138,10 +141,17 @@ async function handle(req: NextRequest, ctx: { params: Promise<{ path: string[] 
       }
     }
 
+    const inviting = method === "POST" && INVITE.test(path);
+    if (inviting && !(await rateLimit(`org-invite:${email}`, 30, 60 * 60_000)).allowed) {
+      return json({ detail: "That's a lot of invites. Try again in an hour." }, 429);
+    }
+
     const res = await send(method, path, search, body);
     if (res === "expired") return json({ detail: "license_expired" }, 402);
 
-    const text = await res.text();
+    // An invite's token goes out by email from here. The page gets the link to
+    // pass on by hand, never the bare token.
+    const text = inviting && res.ok ? JSON.stringify(await deliverInvite(await res.json())) : await res.text();
     const out = new NextResponse(text, {
       status: res.status,
       headers: {
