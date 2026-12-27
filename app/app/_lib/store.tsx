@@ -9,7 +9,7 @@ import { api, ApiError, setPreview } from "./tracker";
 import { recordFixes } from "./trails";
 import { syncAccountPaints } from "./paint";
 import { parseUtc } from "./format";
-import type { Aircraft, AirportConfig, GroundStatus, Integration, LiveAircraft, Me, NotificationLog } from "./types";
+import type { Aircraft, AirportConfig, GroundStatus, Integration, LiveAircraft, Me, NotificationLog, OrgClaim } from "./types";
 
 const LIVE_MS = 10_000;   // positions and ground station status
 // While the account's own receiver is hearing one of its aircraft (it sends a
@@ -38,6 +38,9 @@ type TrackerState = {
   integrations: Integration[];
   /** The latest 200 notifications, newest first. */
   recent: NotificationLog[];
+  /** Open claims on the aircraft, and how many people share the account (claiming needs two). */
+  claims: OrgClaim[];
+  people: number;
   loaded: boolean;
   /** Set when the last refresh could not reach the tracker. Old data stays on screen. */
   offline: boolean;
@@ -47,6 +50,8 @@ type TrackerState = {
   /** Clock reading (ms) at the last refresh. Use this instead of Date.now() while rendering. */
   now: number;
   reload: () => Promise<void>;
+  /** Fetch the claims again now, after claiming or releasing one. */
+  reloadClaims: () => Promise<void>;
 };
 
 const Ctx = createContext<TrackerState | null>(null);
@@ -77,6 +82,8 @@ export function TrackerProvider({ children }: { children: React.ReactNode }) {
   const [groundEnabled, setGroundEnabled] = useState<boolean | null>(null);
   const [integrations, setIntegrations] = useState<Integration[]>([]);
   const [recent, setRecent] = useState<NotificationLog[]>([]);
+  const [claims, setClaims] = useState<OrgClaim[]>([]);
+  const [people, setPeople] = useState(1);
   const [loaded, setLoaded] = useState(false);
   const [offline, setOffline] = useState(false);
   const [blocked, setBlocked] = useState<TrackerState["blocked"]>(null);
@@ -103,10 +110,12 @@ export function TrackerProvider({ children }: { children: React.ReactNode }) {
   const loadLive = useCallback(async () => {
     if (noPlan.current) return;
     const statusDue = Date.now() - lastStatusAt.current >= LIVE_MS - 500;
-    const [lv, gs] = await Promise.all([
+    const [lv, gs, cl] = await Promise.all([
       get<LiveAircraft[]>("aircraft/live"),
       statusDue ? get<GroundStatus>("ground/status") : Promise.resolve(null),
+      statusDue ? get<{ claims: OrgClaim[]; people: number }>("org/claims") : Promise.resolve(null),
     ]);
+    if (cl?.ok) { setClaims(cl.value.claims); setPeople(cl.value.people); }
     setNow(Date.now());
     if (lv.ok) {
       recordFixes(lv.value); setLive(lv.value); setOffline(false); setUpdatedAt(new Date());
@@ -119,6 +128,11 @@ export function TrackerProvider({ children }: { children: React.ReactNode }) {
       else if (gs.status === 403) { setGround(null); setGroundEnabled(false); }
     }
   }, [gate]);
+
+  const reloadClaims = useCallback(async () => {
+    const cl = await get<{ claims: OrgClaim[]; people: number }>("org/claims");
+    if (cl.ok) { setClaims(cl.value.claims); setPeople(cl.value.people); }
+  }, []);
 
   const reload = useCallback(async () => {
     if (busy.current) return;
@@ -176,8 +190,8 @@ export function TrackerProvider({ children }: { children: React.ReactNode }) {
   }, [reload, loadLive]);
 
   const value = useMemo<TrackerState>(
-    () => ({ me, aircraft, live, airport, hasAirport, ground, groundEnabled, integrations, recent, loaded, offline, blocked, updatedAt, now, reload }),
-    [me, aircraft, live, airport, hasAirport, ground, groundEnabled, integrations, recent, loaded, offline, blocked, updatedAt, now, reload]
+    () => ({ me, aircraft, live, airport, hasAirport, ground, groundEnabled, integrations, recent, claims, people, loaded, offline, blocked, updatedAt, now, reload, reloadClaims }),
+    [me, aircraft, live, airport, hasAirport, ground, groundEnabled, integrations, recent, claims, people, loaded, offline, blocked, updatedAt, now, reload, reloadClaims]
   );
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;

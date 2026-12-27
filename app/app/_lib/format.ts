@@ -204,7 +204,7 @@ export function groupEvents(logs: NotificationLog[]): AlertEvent[] {
       e = { key, time: t, tail: n.aircraft_tail, alertType: n.alert_type, channels: [], failed: [] };
       map.set(key, e);
     }
-    const ok = ["sent", "success"].includes(String(n.status).toLowerCase());
+    const ok = ["sent", "success", "acked_sms"].includes(String(n.status).toLowerCase());
     const label = channelLabel(n.integration_type);
     if (ok) { if (!e.channels.includes(label)) e.channels.push(label); }
     else if (!e.failed.includes(label)) e.failed.push(label);

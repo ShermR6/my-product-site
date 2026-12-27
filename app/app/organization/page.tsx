@@ -1,13 +1,14 @@
 "use client";
 
-// Organization: the people who share this account, and the alerts each of them
-// gets on their own phone and email. Channels shared by everyone (Discord,
+// Organization: the people who share this account, who is on duty, and the
+// alerts each of them gets on their own phone and email. Channels shared by everyone (Discord,
 // Slack...) are on Integrations. The tracker backend decides who may do what
 // (orgs.py); this page only leaves out what it would refuse.
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { Copy, Mail, MessageSquare, Pencil, UserPlus } from "lucide-react";
+import { clock, parseUtc } from "../_lib/format";
 import { useTracker } from "../_lib/store";
 import { api, errorText } from "../_lib/tracker";
 import { airportRings, eventLabel, ringKey } from "../_lib/format";
@@ -64,7 +65,10 @@ export default function OrganizationPage() {
           <People org={org} reload={load} />
           {manages && <Invites org={org} reload={load} />}
         </div>
-        <div className="fa-stack"><OwnAlerts onSaved={load} /></div>
+        <div className="fa-stack">
+          {org.members.length > 1 && <Duty org={org} reload={load} />}
+          <OwnAlerts onSaved={load} />
+        </div>
       </div>
 
       {renaming && <Rename name={org.name} onClose={() => setRenaming(false)} onDone={() => { setRenaming(false); load(); t.reload(); }} />}
@@ -148,6 +152,7 @@ function People({ org, reload }: { org: Org; reload: () => Promise<void> }) {
               <div className="fa-note">{m.email}</div>
             </div>
             <span className="fa-person-own">
+              {m.on_duty_until && <span className="fa-pilltag fa-person-duty" title={`On duty until ${clock(parseUtc(m.on_duty_until))}`}>On duty</span>}
               {m.email_on && <span title="Gets alerts by email"><Mail size={15} aria-label="Gets alerts by email" /></span>}
               {m.sms_on && <span title="Gets alerts by text"><MessageSquare size={15} aria-label="Gets alerts by text" /></span>}
             </span>
@@ -175,6 +180,55 @@ function People({ org, reload }: { org: Org; reload: () => Promise<void> }) {
           They lose access straight away and get no more alerts.
         </Confirm>
       )}
+    </Card>
+  );
+}
+
+/** Going on and off duty, and whether people's own alerts wait for it. */
+function Duty({ org, reload }: { org: Org; reload: () => Promise<void> }) {
+  const [busy, setBusy] = useState<string | null>(null);
+  const [err, setErr] = useState("");
+  const me = org.members.find((m) => m.you);
+  const onDuty = org.members.filter((m) => m.on_duty_until);
+  const until = parseUtc(me?.on_duty_until);
+
+  async function run(what: string, job: () => Promise<unknown>) {
+    setBusy(what); setErr("");
+    try { await job(); await reload(); }
+    catch (e) { setErr(errorText(e)); }
+    finally { setBusy(null); }
+  }
+
+  return (
+    <Card title="On duty" note={onDuty.length ? onDuty.map((m) => (m.you ? "You" : m.name)).join(", ") : "Nobody right now"}>
+      <div className="fa-own" style={{ borderTop: 0, paddingTop: 0 }}>
+        <div className="fa-own-head">
+          <span>
+            <span style={{ fontSize: 14, fontWeight: 600, display: "block" }}>I&apos;m on duty</span>
+            <span className="fa-note">{until ? `Until ${clock(until)}, then it switches off by itself.` : "Switches off by itself after 12 hours."}</span>
+          </span>
+          <Toggle label="I'm on duty" on={!!until} disabled={busy !== null}
+            onChange={(v) => run("me", () => api("org/my-duty", { method: "PUT", body: { on: v } }))} />
+        </div>
+      </div>
+      <div className="fa-own">
+        <div className="fa-own-head">
+          <span>
+            <span style={{ fontSize: 14, fontWeight: 600, display: "block" }}>Only people on duty get their own alerts</span>
+            <span className="fa-note">
+              {org.duty_only
+                ? "Off duty, nobody's phone or email gets alerts. The shared channels still get every one."
+                : "Off: everyone's own alerts arrive whether they're on duty or not."}
+            </span>
+          </span>
+          <Toggle label="Only people on duty get their own alerts" on={org.duty_only} disabled={org.role === "member" || busy !== null}
+            onChange={(v) => run("org", () => api("org", { method: "PUT", body: { duty_only: v } }))} />
+        </div>
+      </div>
+      <p className="fa-note" style={{ marginTop: 12 }}>
+        By text: reply DUTY ON, DUTY OFF or WHOSON to any FinalPing alert text. ACK answers the alert, CLAIM says you have that aircraft.
+      </p>
+      {err && <p className="fa-error" role="alert">{err}</p>}
     </Card>
   );
 }

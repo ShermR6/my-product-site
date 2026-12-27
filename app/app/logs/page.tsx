@@ -8,7 +8,7 @@
 // with each channel's logo, and only a failed delivery stands out.
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { CircleAlert, Check, Download, PlaneLanding, PlaneTakeoff, Target, Users, X } from "lucide-react";
+import { CircleAlert, Check, CheckCheck, Download, PlaneLanding, PlaneTakeoff, Target, Users, X } from "lucide-react";
 import { useTracker } from "../_lib/store";
 import { api, errorText } from "../_lib/tracker";
 import { airportRings, CHANNELS, channelLabel, clock, dayLabel, eventLabel, parseUtc, ringKey } from "../_lib/format";
@@ -19,7 +19,8 @@ import MultiSelect from "../_components/MultiSelect";
 import { paintOf, usePaints } from "../_lib/paint";
 
 const PAGE = 50;
-const delivered = (n: NotificationLog) => ["sent", "success"].includes(String(n.status).toLowerCase());
+// "acked_sms": how a text answered with ACK was marked before 2026-12-26. It was delivered.
+const delivered = (n: NotificationLog) => ["sent", "success", "acked_sms"].includes(String(n.status).toLowerCase());
 
 function queryOf(page: number, limit: number, f: { aircraft: string[]; event: string[]; channel: string[] }) {
   const p = new URLSearchParams({ page: String(page), limit: String(limit) });
@@ -31,7 +32,9 @@ function queryOf(page: number, limit: number, f: { aircraft: string[]; event: st
 }
 
 /** One alert: the same aircraft, event and moment, whichever channels it went to. */
-type Alert = { key: string; at: Date; tail: string; type: string; message: string; sends: Send[] };
+type Alert = { key: string; at: Date; tail: string; type: string; message: string; sends: Send[]; ack: Ack | null };
+/** Who answered the alert by texting ACK. */
+type Ack = { by: string; at: Date | null };
 /** One delivery. `to` is the person, for alerts on somebody's own phone or email; null for a shared channel. */
 type Send = { channel: string; to: string | null; ok: boolean };
 type Flight = { key: string; tail: string; alerts: Alert[] };
@@ -47,10 +50,11 @@ function alertsOf(rows: NotificationLog[]): Alert[] {
     const key = `${n.aircraft_tail}|${n.alert_type}|${Math.floor(at.getTime() / 120_000)}`;
     let a = map.get(key);
     if (!a) {
-      a = { key, at, tail: n.aircraft_tail, type: n.alert_type, message: n.message ?? "", sends: [] };
+      a = { key, at, tail: n.aircraft_tail, type: n.alert_type, message: n.message ?? "", sends: [], ack: null };
       map.set(key, a);
       out.push(a);
     }
+    if (!a.ack && n.acked_by) a.ack = { by: n.acked_by, at: parseUtc(n.acked_at) };
     const to = n.recipient ?? null;
     if (!a.sends.some((x) => x.channel === n.integration_type && x.to === to)) a.sends.push({ channel: n.integration_type, to, ok: delivered(n) });
   }
@@ -148,8 +152,9 @@ function EventBadge({ type }: { type: string }) {
 }
 
 /** Where an alert went: each shared channel, then the people it reached on
- *  their own phone or email as one entry. Anyone it did not reach is named. */
-function Sends({ sends }: { sends: Send[] }) {
+ *  their own phone or email as one entry. Anyone it did not reach is named.
+ *  Last, who answered it, if anyone did. */
+function Sends({ sends, ack }: { sends: Send[]; ack: Ack | null }) {
   const reached = sends.filter((x) => x.to && x.ok);
   const people = [...new Set(reached.map((x) => x.to))];
   const own = reached.map((x) => `${x.to}: ${channelLabel(x.channel)}`).join("\n");
@@ -171,6 +176,11 @@ function Sends({ sends }: { sends: Send[] }) {
           <ChannelIcon type={x.channel} size={15} /><CircleAlert size={13} aria-hidden="true" />{x.to}
         </span>
       ))}
+      {ack && (
+        <span className="fa-log-send fa-log-ack" title={`Acknowledged by ${ack.by}${ack.at ? ` at ${clock(ack.at)}` : ""}`}>
+          <CheckCheck size={15} aria-hidden="true" />{ack.by}
+        </span>
+      )}
     </span>
   );
 }
@@ -256,10 +266,10 @@ export default function LogsPageView() {
         if (p >= r.pages) break;
       }
       const lines = [
-        ["Time", "Aircraft", "Event", "Channel", "Sent to", "Status", "Message"].map(csvCell).join(","),
+        ["Time", "Aircraft", "Event", "Channel", "Sent to", "Status", "Acknowledged by", "Message"].map(csvCell).join(","),
         ...all.map((n) => [
           parseUtc(n.sent_at)?.toISOString() ?? n.sent_at, n.aircraft_tail, eventLabel(n.alert_type), channelLabel(n.integration_type),
-          n.recipient ?? "", delivered(n) ? "Delivered" : "Failed", n.message ?? "",
+          n.recipient ?? "", delivered(n) ? "Delivered" : "Failed", n.acked_by ?? "", n.message ?? "",
         ].map(csvCell).join(",")),
       ];
       const url = URL.createObjectURL(new Blob(["﻿" + lines.join("\r\n")], { type: "text/csv;charset=utf-8" }));
@@ -349,7 +359,7 @@ export default function LogsPageView() {
                           <span className="mono fa-log-time">{clock(a.at)}</span>
                           <EventBadge type={a.type} />
                           <span className="fa-log-detail" title={a.message.replace(/\*\*/g, "")}>{detailOf(a)}</span>
-                          <Sends sends={a.sends} />
+                          <Sends sends={a.sends} ack={a.ack} />
                         </div>
                       ))}
                     </article>
@@ -362,7 +372,7 @@ export default function LogsPageView() {
                         <span className="fa-log-tail"><span className="fa-paint-dot" style={{ background: paintOf(a.tail, paints) }} /><Tail>{a.tail}</Tail></span>
                         <EventBadge type={a.type} />
                         <span className="fa-log-detail" title={a.message.replace(/\*\*/g, "")}>{detailOf(a)}</span>
-                        <Sends sends={a.sends} />
+                        <Sends sends={a.sends} ack={a.ack} />
                       </div>
                     ))}
                   </div>

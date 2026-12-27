@@ -15,6 +15,7 @@ import type { Aircraft } from "../_lib/types";
 import { Btn, Card, Empty, Field, Modal, PageHead, Tail, Toggle } from "../_components/kit";
 import RingEditor from "../_components/RingEditor";
 import Plane3D from "../_components/Plane3D";
+import { ClaimRow } from "../_components/Claim";
 import PaintSwatches from "../_components/PaintSwatches";
 import { paintOf, setPaint, usePaints } from "../_lib/paint";
 
@@ -193,6 +194,7 @@ export default function AircraftPage() {
                   <span>Sends to</span>
                   <span style={{ textAlign: "right" }}>{sendsTo.length ? sendsTo.join(" · ") : <a className="fa-link" href="/app/integrations">Connect a channel</a>}</span>
                 </div>
+                <ClaimRow aircraftId={a.id} />
                 <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: 10, paddingTop: 12, borderTop: "1px solid #1E1E1E" }}>
                   <PaintSwatches small tail={a.tail_number} value={paint} onPick={(hex) => setPaint(a.tail_number, hex)} />
                   <span style={{ display: "flex", gap: 8 }}>

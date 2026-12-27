@@ -26,6 +26,8 @@ export type OrgMember = {
   email_on: boolean;
   sms_on: boolean;
   joined_at: string | null;
+  /** When their time on duty ends. null: off duty. */
+  on_duty_until: string | null;
 };
 
 export type OrgInvite = { id: string; email: string; role: "admin" | "member"; sent_at: string; expires_at: string };
@@ -35,9 +37,22 @@ export type Org = {
   role: OrgRole;
   /** How many people the plan covers, the owner included. null: any number. */
   member_limit: number | null;
+  /** People's own alerts go only to whoever is on duty. */
+  duty_only: boolean;
   members: OrgMember[];
   /** Empty for plain members, who may not see them. */
   invites: OrgInvite[];
+};
+
+/** Someone saying "I have this one" about an aircraft. Ends when released or at expires_at. */
+export type OrgClaim = {
+  id: string;
+  aircraft_id: string;
+  tail_number: string;
+  by: string;
+  yours: boolean;
+  claimed_at: string;
+  expires_at: string;
 };
 
 /** An invite just made. The link is shown once: only the email and this answer have it. */
@@ -190,6 +205,9 @@ export type NotificationLog = {
   /** The person it went to, for alerts on somebody's own phone or email. null: a shared channel. */
   recipient?: string | null;
   sent_at: string;
+  /** Who answered it by texting ACK, and when. The delivery status stays as it was. */
+  acked_at?: string | null;
+  acked_by?: string | null;
 };
 
 export type LogsPage = { logs: NotificationLog[]; total: number; page: number; pages: number };
