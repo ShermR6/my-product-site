@@ -40,24 +40,26 @@ export type Working = {
   next: string | null;
 };
 
-/** "08:00" to "17:00" in the home airport's time. An end at or before the start is the next day. */
-export type Shift = { start: string; end: string };
+/** A shift on one date. A repeating one comes once for each date it is on, with the same id. */
+export type OrgShift = {
+  id: string;
+  member_id: string;
+  /** YYYY-MM-DD at the home airport, like the times. An end at or before the start is the next day. */
+  date: string;
+  start: string;
+  end: string;
+  /** The weekdays it repeats on, 0 is Monday. Empty: this date only. */
+  repeat: number[];
+  /** The last date it can fall on. null: it keeps going. */
+  until: string | null;
+};
 
 export type OrgSchedule = {
   timezone: string;
-  /** Dates are YYYY-MM-DD at the home airport. Weeks run Monday to Sunday. */
   today: string;
-  week_start: string;
   can_edit: boolean;
-  members: {
-    id: string;
-    name: string;
-    you: boolean;
-    /** day: 0 is Monday. */
-    weekly: (Shift & { day: number })[];
-    /** own: this date has hours of its own. off: own, with none (a day off). */
-    days: { date: string; shifts: Shift[]; off: boolean; own: boolean }[];
-  }[];
+  members: { id: string; name: string; you: boolean }[];
+  shifts: OrgShift[];
 };
 
 export type OrgActivityKind =

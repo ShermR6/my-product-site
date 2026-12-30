@@ -31,7 +31,7 @@ export default function Setup({ org, onRename }: { org: Org; onRename: () => voi
       title: "Invite someone", why: "They see the same map, and can claim aircraft.",
       done: org.members.length > 1 || org.invites.length > 0, act: <Btn small onClick={() => goTo("org-invite", true)}>Invite</Btn>,
     }]),
-    { title: "Set working hours", why: "So everyone knows who is working.", done: !!org.has_schedule, act: <Btn small onClick={() => goTo("org-schedule")}>Set hours</Btn> },
+    { title: "Fill in the schedule", why: "So everyone knows who is working.", done: !!org.has_schedule, act: <Btn small onClick={() => goTo("org-schedule")}>Add shifts</Btn> },
     { title: "Choose your own alerts", why: "Sent to your phone or email.", done: !!me && (me.email_on || me.sms_on), act: <Btn small onClick={() => goTo("org-my-alerts")}>Choose</Btn> },
     { title: "Connect a channel", why: "Discord, Slack or another everyone shares.", done: t.integrations.some((i) => i.enabled), act: <Link className="fa-btn small" href="/app/integrations">Connect</Link> },
   ];

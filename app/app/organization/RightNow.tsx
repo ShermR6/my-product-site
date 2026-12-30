@@ -46,7 +46,7 @@ export default function RightNow({ org, reload }: { org: Org; reload: () => Prom
               Nobody right now.{" "}
               {next
                 ? `${next.m.you ? "You're" : `${next.m.name} is`} next, ${nextText(next.w.next, org.timezone, t.now)}.`
-                : org.role !== "member" && org.has_schedule === false ? "Set working hours below to fill this in." : ""}
+                : org.role !== "member" && org.has_schedule === false ? "Add shifts to the schedule below to fill this in." : ""}
             </p>
           )}
         </section>

@@ -1,60 +1,59 @@
 "use client";
 
-// Who works when: a week at a time, everyone in the organization down the
-// side. Admins set usual weekly hours and change single dates; members see the
-// same week. The tracker backend decides who is working from this (schedule.py).
+// Who works when: a month at a time. Pick a person to see only their shifts,
+// or everyone. Admins add, change and delete shifts; members see the same
+// calendar. The tracker backend decides who is working from this (schedule.py).
 
 import "./schedule.css";
-import { useCallback, useEffect, useRef, useState } from "react";
-import { ChevronLeft, ChevronRight, Pencil, Plus } from "lucide-react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { ChevronLeft, ChevronRight, Plus } from "lucide-react";
 import { useTracker } from "../_lib/store";
 import { api, errorText } from "../_lib/tracker";
-import type { Org, OrgSchedule } from "../_lib/types";
+import type { Org, OrgSchedule, OrgShift } from "../_lib/types";
 import { Btn, Card, Empty } from "../_components/kit";
-import { DayEditor, WeeklyEditor } from "./ScheduleEditors";
+import { ClearSchedule, DayShifts, ShiftEditor } from "./ScheduleEditors";
 import {
-  addDays, canChangeDate, dateText, longDate, mondayOf, overnight, shiftsText, sortShifts, weekText, type ScheduleDay, type SchedulePerson,
+  canChangeDate, clockAt, dateText, longDate, monthOf, monthText, overnight, running, SUNDAY_FIRST, WEEKDAYS, weeksOf,
 } from "./ScheduleTime";
 
-type Editing = { person: SchedulePerson; day?: ScheduleDay; weekday?: number };
+/** Shifts shown in one square before "2 more". */
+const FIT = 3;
+
+type Open =
+  | { what: "add"; date: string }
+  | { what: "change"; shift: OrgShift }
+  | { what: "day"; date: string }
+  | { what: "clear" };
 
 export default function Schedule({ org, reload }: { org: Org; reload: () => Promise<void> }) {
   const t = useTracker();
   const [data, setData] = useState<OrgSchedule | null>(null);
-  /** The Monday asked for. null: the week today is in. */
-  const [week, setWeek] = useState<string | null>(null);
+  /** The first of the month on screen. Starts at the viewer's own; the airport's may differ for a few hours. */
+  const [month, setMonth] = useState(() => monthOf(new Date().toLocaleDateString("en-CA")));
+  const [who, setWho] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [err, setErr] = useState("");
-  const [editing, setEditing] = useState<Editing | null>(null);
-  const [started, setStarted] = useState(false);
-  // Only the newest request may answer: a slow one for a week since left is dropped.
+  const [open, setOpen] = useState<Open | null>(null);
+  // Only the newest request may answer: a slow one for a month since left is dropped.
   const newest = useRef(0);
-  const scroller = useRef<HTMLDivElement | null>(null);
 
-  const load = useCallback((start: string | null) => {
+  const weeks = useMemo(() => weeksOf(month), [month]);
+  const load = useCallback(() => {
     const mine = ++newest.current;
-    return api<OrgSchedule>(start ? `org/schedule?start=${start}` : "org/schedule")
+    return api<OrgSchedule>(`org/shifts?start=${weeks[0][0]}&end=${weeks[weeks.length - 1][6]}`)
       .then((s) => { if (mine === newest.current) { setData(s); setErr(""); } })
       .catch((e) => { if (mine === newest.current) setErr(errorText(e)); })
       .finally(() => { if (mine === newest.current) setLoading(false); });
-  }, []);
+  }, [weeks]);
 
-  // Again when people join or leave, so the rows match the list of people.
+  // Again when people join or leave, so the list matches the people below.
   const people = org.members.map((m) => m.id).join();
-  useEffect(() => { load(week); }, [load, week, people]);
+  useEffect(() => { load(); }, [load, people]);
 
-  // On a phone the week is wider than the screen: start at today.
-  const shownWeek = data?.week_start;
-  useEffect(() => {
-    const box = scroller.current;
-    const today = box?.querySelector<HTMLElement>("th[aria-current=date]");
-    const names = box?.querySelector<HTMLElement>("thead th");
-    if (box) box.scrollLeft = today && names ? today.offsetLeft - names.offsetWidth : 0;
-  }, [shownWeek]);
-
-  const go = (start: string | null) => { if (start !== week) { setWeek(start); setLoading(true); } };
-  const retry = () => { setLoading(true); setErr(""); load(week); };
-  const saved = () => { setEditing(null); setLoading(true); load(week); reload(); };
+  const go = (to: string) => { if (to !== month) { setMonth(to); setLoading(true); } };
+  const retry = () => { setLoading(true); setErr(""); load(); };
+  const close = useCallback(() => setOpen(null), []);
+  const saved = () => { setOpen(null); setLoading(true); load(); reload(); };
 
   if (!data) {
     return (
@@ -66,135 +65,140 @@ export default function Schedule({ org, reload }: { org: Org; reload: () => Prom
     );
   }
 
-  const editor = editing && (editing.day && editing.weekday !== undefined
-    ? <DayEditor person={editing.person} day={editing.day} weekday={editing.weekday} onClose={() => setEditing(null)} onSaved={saved} />
-    : <WeeklyEditor person={editing.person} onClose={() => setEditing(null)} onSaved={saved} />);
-
-  const anything = org.has_schedule || data.members.some((m) => m.weekly.length > 0 || m.days.some((d) => d.own));
-  if (!anything && !started) {
-    return (
-      <Card title="Schedule">
-        <Empty title="No working hours yet">
-          <p style={{ maxWidth: 460, margin: "0 auto" }}>
-            {data.can_edit
-              ? "Set the hours each person usually works. FinalPing then puts them on duty and takes them off by itself, and you can change any single date."
-              : "When an admin sets working hours, you'll see here who works when."}
-          </p>
-          {data.can_edit && (
-            <div style={{ marginTop: 14 }}>
-              <Btn variant="primary" onClick={() => { setStarted(true); if (data.members.length === 1) setEditing({ person: data.members[0] }); }}>
-                Set working hours
-              </Btn>
-            </div>
-          )}
-        </Empty>
-        {editor}
-      </Card>
-    );
-  }
-
-  const thisWeek = mondayOf(data.today);
-  const monday = week ?? thisWeek;
-  const dates = Array.from({ length: 7 }, (_, i) => addDays(data.week_start, i));
+  const person = data.members.find((m) => m.id === who) ?? null;
   const working = new Set(org.members.filter((m) => m.working?.on).map((m) => m.id));
+  const nameOf = new Map(data.members.map((m) => [m.id, m.name]));
+  // The squares are narrow: first names, unless two people share one.
+  const firsts = data.members.map((m) => m.name.split(" ")[0]);
+  const shortName = new Map(data.members.map((m, i) => [m.id, firsts.filter((f) => f === firsts[i]).length > 1 ? m.name : firsts[i]]));
+  const on = new Map<string, OrgShift[]>();
+  for (const s of data.shifts) {
+    if (person && s.member_id !== person.id) continue;
+    const day = on.get(s.date);
+    if (day) day.push(s); else on.set(s.date, [s]);
+  }
+  const clock = clockAt(data.timezone);
+  const stale = loading || !!err;
   const place = t.airport?.airport_code || t.airport?.airport_name;
+  const zone = data.timezone.replace(/_/g, " ");
+  const canChange = (date: string) => data.can_edit && canChangeDate(date, data.today);
+  const pick = (s: OrgShift) => setOpen(canChange(s.date) ? { what: "change", shift: s } : { what: "day", date: s.date });
 
   return (
-    <Card title="Schedule" note={weekText(monday)}>
-      <div className="fs-bar">
-        <p className="fa-note">
-          {place ? `Times are local at ${place} (${data.timezone.replace(/_/g, " ")}).` : `Times are in ${data.timezone.replace(/_/g, " ")}.`}
-          {data.can_edit && " Click a name to set their usual week, or a day to change just that date."}
-        </p>
-        <div className="fs-nav">
-          <button type="button" className="fa-icon-btn" aria-label="Previous week" onClick={() => go(addDays(monday, -7))}>
-            <ChevronLeft size={16} aria-hidden="true" />
-          </button>
-          <Btn small disabled={monday === thisWeek} onClick={() => go(null)}>This week</Btn>
-          <button type="button" className="fa-icon-btn" aria-label="Next week" onClick={() => go(addDays(monday, 7))}>
-            <ChevronRight size={16} aria-hidden="true" />
-          </button>
+    <Card title="Schedule" note={place ? `Local time at ${place} (${zone})` : `Times are in ${zone}`}>
+      <div className="fs-layout">
+        <div className="fs-people" role="group" aria-label="Whose shifts to show">
+          <button type="button" className="fs-person" aria-pressed={!person} onClick={() => setWho(null)}>Everyone</button>
+          {data.members.map((m) => (
+            <button key={m.id} type="button" className="fs-person" aria-pressed={person?.id === m.id} onClick={() => setWho(m.id)}>
+              <span className={`fa-dot ${working.has(m.id) ? "live" : "hollow"}`} aria-hidden="true" />
+              <span className="fs-name">{m.name}{m.you && " (you)"}</span>
+              {working.has(m.id) && <span className="fs-hidden">, working now</span>}
+            </button>
+          ))}
         </div>
-      </div>
 
-      {err && (
-        <div className="fa-banner bad" role="alert" style={{ marginTop: 12 }}>
-          <span style={{ flex: 1 }}>{err}</span><Btn small onClick={retry}>Try again</Btn>
-        </div>
-      )}
+        <div className="fs-main">
+          <div className="fs-bar">
+            <h3 className="fs-month" aria-live="polite">{monthText(month)}</h3>
+            <div className="fs-nav">
+              <button type="button" className="fa-icon-btn" aria-label="Previous month" onClick={() => go(monthOf(month, -1))}>
+                <ChevronLeft size={16} aria-hidden="true" />
+              </button>
+              <Btn small disabled={month === monthOf(data.today)} onClick={() => go(monthOf(data.today))}>Today</Btn>
+              <button type="button" className="fa-icon-btn" aria-label="Next month" onClick={() => go(monthOf(month, 1))}>
+                <ChevronRight size={16} aria-hidden="true" />
+              </button>
+            </div>
+            {data.can_edit && (
+              <div className="fs-do">
+                {person && <Btn small disabled={stale} onClick={() => setOpen({ what: "clear" })}>Delete schedule</Btn>}
+                <Btn small variant="primary" disabled={stale} onClick={() => setOpen({ what: "add", date: data.today })}>
+                  <Plus size={14} aria-hidden="true" />Add shift
+                </Btn>
+              </div>
+            )}
+          </div>
 
-      {/* Dimmed and closed to changes while it still shows the week before. */}
-      <div ref={scroller} className="fs-scroll" aria-busy={loading} data-stale={loading || !!err || undefined}>
-        <table className="fs-week">
-          <caption className="fs-hidden">Working hours, {weekText(data.week_start)}</caption>
-          <thead>
-            <tr>
-              <th scope="col"><span className="fs-hidden">Person</span></th>
-              {dates.map((d) => (
-                <th key={d} scope="col" aria-current={d === data.today ? "date" : undefined}>
-                  {dateText(d, { weekday: "short" })} <span>{dateText(d, { day: "numeric" })}</span>
-                </th>
-              ))}
-            </tr>
-          </thead>
-          <tbody>
-            {data.members.map((m) => {
-              const on = working.has(m.id);
-              const name = (
-                <>
-                  <span className={`fa-dot ${on ? "live" : "hollow"}`} aria-hidden="true" />
-                  <span className="fs-name">{m.name}{m.you && <span className="fa-note"> (you)</span>}</span>
-                  {on && <span className="fs-hidden">, working now</span>}
-                </>
-              );
-              return (
-                <tr key={m.id}>
-                  <th scope="row">
-                    {data.can_edit ? (
-                      <button type="button" className="fs-person" disabled={loading || !!err} title={`Set ${m.you ? "your" : `${m.name}'s`} usual week`} onClick={() => setEditing({ person: m })}>
-                        {name}<Pencil size={12} aria-hidden="true" /><span className="fs-hidden">, set usual week</span>
-                      </button>
-                    ) : <span className="fs-person">{name}</span>}
-                  </th>
-                  {m.days.map((d, i) => {
-                    const today = d.date === data.today;
-                    const says = d.off ? "Day off" : d.shifts.length ? shiftsText(sortShifts(d.shifts)) : "No hours";
-                    const cell = <Hours day={d} />;
+          {err && (
+            <div className="fa-banner bad" role="alert" style={{ marginTop: 12 }}>
+              <span style={{ flex: 1 }}>{err}</span><Btn small onClick={retry}>Try again</Btn>
+            </div>
+          )}
+
+          {/* Dimmed and closed to changes while it still shows what was there before. */}
+          <table className="fs-cal" aria-busy={loading} data-stale={stale || undefined}>
+            <caption className="fs-hidden">{person ? `${person.name}'s shifts` : "Everyone's shifts"}, {monthText(month)}</caption>
+            <thead>
+              <tr>{SUNDAY_FIRST.map((d) => <th key={d} scope="col" aria-label={WEEKDAYS[d]}>{WEEKDAYS[d].slice(0, 3)}</th>)}</tr>
+            </thead>
+            <tbody>
+              {weeks.map((week) => (
+                <tr key={week[0]}>
+                  {week.map((date) => {
+                    const shifts = on.get(date) ?? [];
+                    const shown = shifts.length > FIT ? shifts.slice(0, FIT - 1) : shifts;
+                    const today = date === data.today;
+                    const count = shifts.length === 1 ? "1 shift" : shifts.length ? `${shifts.length} shifts` : "no shifts";
                     return (
-                      <td key={d.date} data-today={today || undefined} data-working={(today && on && d.shifts.length > 0) || undefined}>
-                        {data.can_edit && canChangeDate(d.date, data.today) ? (
-                          <button type="button" className="fs-cell" disabled={loading || !!err}
-                            aria-label={`${m.name}, ${longDate(d.date)}: ${says}${d.own ? ", this date only" : ""}. Change`}
-                            onClick={() => setEditing({ person: m, day: d, weekday: i })}>
-                            {cell}{!d.off && !d.shifts.length && <Plus className="fs-add" size={14} aria-hidden="true" />}
-                          </button>
-                        ) : <div className="fs-cell">{cell}</div>}
+                      <td key={date} data-today={today || undefined} data-other={monthOf(date) !== month || undefined}>
+                        {/* The whole square: adds a shift, or lists the day when there is something to see. */}
+                        <button
+                          type="button" className="fs-day" disabled={stale || (!shifts.length && !canChange(date))}
+                          aria-current={today ? "date" : undefined}
+                          aria-label={`${longDate(date)}, ${count}${shifts.length ? "" : ". Add a shift"}`}
+                          onClick={() => setOpen(shifts.length ? { what: "day", date } : { what: "add", date })}
+                        >
+                          <span className="fs-date">{dateText(date, { day: "numeric" })}</span>
+                          {canChange(date) && !shifts.length && <Plus className="fs-add" size={14} aria-hidden="true" />}
+                          {shifts.length > 0 && <span className="fs-count" aria-hidden="true">{shifts.length}</span>}
+                        </button>
+                        {shown.length > 0 && (
+                          <div className="fs-chips">
+                            {shown.map((s) => (
+                              <button
+                                key={s.id} type="button" className="fs-chip" disabled={stale} onClick={() => pick(s)}
+                                data-live={(working.has(s.member_id) && running(s, data.today, clock)) || undefined}
+                                aria-label={`${nameOf.get(s.member_id)}, ${longDate(date)}, ${s.start} to ${s.end}${overnight(s) ? " the next day" : ""}`}
+                              >
+                                {!person && <span className="fs-chip-name">{shortName.get(s.member_id)}</span>}
+                                <span className="fs-chip-time">{s.start}–{s.end}</span>
+                              </button>
+                            ))}
+                            {shifts.length > shown.length && (
+                              <button type="button" className="fs-more" disabled={stale} onClick={() => setOpen({ what: "day", date })}>
+                                {shifts.length - shown.length} more
+                              </button>
+                            )}
+                          </div>
+                        )}
                       </td>
                     );
                   })}
                 </tr>
-              );
-            })}
-          </tbody>
-        </table>
-      </div>
-      {data.members.some((m) => m.days.some((d) => d.own)) && (
-        <p className="fa-note fs-key"><span className="fs-own" aria-hidden="true" />Different from the usual week</p>
-      )}
-      {editor}
-    </Card>
-  );
-}
+              ))}
+            </tbody>
+          </table>
 
-function Hours({ day }: { day: ScheduleDay }) {
-  return (
-    <>
-      {day.off ? <span className="fs-off">Off</span> : sortShifts(day.shifts).map((s) => (
-        <span key={s.start} className="fs-hours mono">
-          {s.start}–{s.end}{overnight(s) && <small>next day</small>}
-        </span>
-      ))}
-      {day.own && <><span className="fs-own" aria-hidden="true" /><span className="fs-hidden"> (this date only)</span></>}
-    </>
+          <p className="fa-note fs-hint">
+            {data.can_edit
+              ? "Choose a date to add a shift, or a shift to change or delete it. Shifts put people on duty and take them off by themselves."
+              : org.has_schedule === false ? "No shifts yet. When an admin adds them, you'll see here who works when." : "Choose a date to see who works that day."}
+          </p>
+        </div>
+      </div>
+
+      {open?.what === "add" && (
+        <ShiftEditor data={data} date={open.date} who={person?.id ?? (data.members.length === 1 ? data.members[0].id : null)} onClose={close} onSaved={saved} />
+      )}
+      {open?.what === "change" && <ShiftEditor data={data} shift={open.shift} date={open.shift.date} who={open.shift.member_id} onClose={close} onSaved={saved} />}
+      {open?.what === "day" && (
+        <DayShifts
+          date={open.date} shifts={on.get(open.date) ?? []} nameOf={nameOf} canChange={canChange(open.date)} onClose={close}
+          onAdd={() => setOpen({ what: "add", date: open.date })} onPick={(shift) => setOpen({ what: "change", shift })}
+        />
+      )}
+      {open?.what === "clear" && person && <ClearSchedule person={person} onClose={close} onSaved={saved} />}
+    </Card>
   );
 }

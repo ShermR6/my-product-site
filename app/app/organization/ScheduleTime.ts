@@ -1,14 +1,11 @@
 // Dates and shifts for the schedule. A date is "YYYY-MM-DD" and a time is
 // "HH:MM", both at the home airport: nothing here uses the browser's own zone.
 
-import type { OrgSchedule, Shift } from "../_lib/types";
+import type { OrgShift } from "../_lib/types";
 
-export type SchedulePerson = OrgSchedule["members"][number];
-export type ScheduleDay = SchedulePerson["days"][number];
-
+/** Monday is 0, as the backend counts. Calendars here start on Sunday. */
 export const WEEKDAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
-export const MAX_SHIFTS = 4;
-export const NEW_SHIFT: Shift = { start: "08:00", end: "17:00" };
+export const SUNDAY_FIRST = [6, 0, 1, 2, 3, 4, 5];
 /** The backend takes changes from yesterday to a year ahead. */
 const DAYS_AHEAD = 366;
 
@@ -20,8 +17,24 @@ export function addDays(date: string, days: number): string {
   return d.toISOString().slice(0, 10);
 }
 
-export function mondayOf(date: string): string {
-  return addDays(date, -((asDate(date).getUTCDay() + 6) % 7));
+/** 0 is Monday. */
+export const weekdayOf = (date: string) => (asDate(date).getUTCDay() + 6) % 7;
+
+/** The first of the month, `months` away from the one `date` is in. */
+export function monthOf(date: string, months = 0): string {
+  const d = asDate(`${date.slice(0, 7)}-01`);
+  d.setUTCMonth(d.getUTCMonth() + months);
+  return d.toISOString().slice(0, 10);
+}
+
+/** Whole weeks, Sunday to Saturday, that hold the month starting on `month`. */
+export function weeksOf(month: string): string[][] {
+  const end = monthOf(month, 1);
+  const weeks: string[][] = [];
+  for (let day = addDays(month, -asDate(month).getUTCDay()); day < end; day = addDays(day, 7)) {
+    weeks.push(Array.from({ length: 7 }, (_, i) => addDays(day, i)));
+  }
+  return weeks;
 }
 
 export function dateText(date: string, options: Intl.DateTimeFormatOptions): string {
@@ -29,32 +42,30 @@ export function dateText(date: string, options: Intl.DateTimeFormatOptions): str
 }
 
 export const longDate = (date: string) => dateText(date, { weekday: "long", month: "long", day: "numeric" });
+export const monthText = (month: string) => dateText(month, { month: "long", year: "numeric" });
 
-export function weekText(start: string): string {
-  const day = (d: string) => dateText(d, { month: "short", day: "numeric" });
-  return `${day(start)} – ${day(addDays(start, 6))}`;
+export const firstToChange = (today: string) => addDays(today, -1);
+export const lastToChange = (today: string) => addDays(today, DAYS_AHEAD);
+export const canChangeDate = (date: string, today: string) => date >= firstToChange(today) && date <= lastToChange(today);
+
+export const overnight = (s: { start: string; end: string }) => s.end <= s.start;
+
+/** The time at the airport, "HH:MM". */
+export function clockAt(timezone: string): string {
+  return new Date().toLocaleTimeString("en-GB", { timeZone: timezone, hour: "2-digit", minute: "2-digit" });
 }
 
-export function canChangeDate(date: string, today: string): boolean {
-  return date >= addDays(today, -1) && date <= addDays(today, DAYS_AHEAD);
+/** Whether a shift is running, at `clock` on `today`. One that started yesterday may be. */
+export function running(s: OrgShift, today: string, clock: string): boolean {
+  if (s.date === today) return s.start <= clock && (overnight(s) || clock < s.end);
+  return overnight(s) && s.date === addDays(today, -1) && clock < s.end;
 }
 
-export const overnight = (s: Shift) => s.end <= s.start;
-export const shiftText = (s: Shift) => `${s.start}–${s.end}${overnight(s) ? ", next day" : ""}`;
-export const shiftsText = (shifts: Shift[]) => shifts.map(shiftText).join(" and ");
-export const sortShifts = <T extends Shift>(shifts: T[]) => [...shifts].sort((a, b) => a.start.localeCompare(b.start));
-
-const minutes = (time: string) => Number(time.slice(0, 2)) * 60 + Number(time.slice(3, 5));
-
-/** What is wrong with one day's hours, as a sentence, or null. */
-export function shiftProblem(shifts: Shift[]): string | null {
-  if (shifts.some((s) => !/^\d\d:\d\d$/.test(s.start) || !/^\d\d:\d\d$/.test(s.end))) return "Fill in both times.";
-  if (shifts.some((s) => s.start === s.end)) return "Start and end can't be the same time.";
-  const sorted = sortShifts(shifts);
-  for (let i = 1; i < sorted.length; i++) {
-    const before = sorted[i - 1];
-    const ends = minutes(before.end) + (overnight(before) ? 24 * 60 : 0);
-    if (minutes(sorted[i].start) < ends) return "These hours overlap.";
-  }
-  return null;
+/** "Every Monday and Friday until Jan 30", or "" for a single date. */
+export function repeatText(s: OrgShift): string {
+  if (!s.repeat.length) return "";
+  const days = SUNDAY_FIRST.filter((d) => s.repeat.includes(d));
+  const names = days.map((d) => (days.length > 2 ? WEEKDAYS[d].slice(0, 3) : WEEKDAYS[d]));
+  const said = days.length === 7 ? "day" : names.length > 1 ? `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}` : names[0];
+  return `Every ${said}${s.until ? ` until ${dateText(s.until, { month: "short", day: "numeric" })}` : ""}`;
 }

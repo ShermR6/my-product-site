@@ -1,6 +1,6 @@
 /* Organization page. The person rows, invites and own alerts are in app.css. */
 
-/* What "Set hours", "Invite" and the like scroll to: clear of the top bar. */
+/* What "Add shifts", "Invite" and the like scroll to: clear of the top bar. */
 .org-anchor { scroll-margin-top: 120px; min-width: 0; }
 .org-top { display: flex; flex-direction: column; gap: 16px; margin-bottom: 16px; }
 .org-strong { font-size: 14px; font-weight: 600; }
