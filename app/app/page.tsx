@@ -149,7 +149,7 @@ export default function DashboardPage() {
                 {focus
                   ? [
                       focus.tail_number,
-                      focus.on_ground ? "On the ground" : [whole(focus.velocity_kts, "kt"), whole(focus.altitude_ft_msl, "ft")].filter((v) => v !== "—").join(" · "),
+                      focus.on_ground ? "On the ground" : [whole(focus.velocity_kts, "kt"), whole(focus.altitude_ft_msl, "ft MSL")].filter((v) => v !== "—").join(" · "),
                       focus.source === "ground_station" ? "Ground Station" : "Network",
                       `${ago(focusAge).replace(" ago", "")} old`,
                     ].filter(Boolean).join(" · ")

@@ -303,7 +303,7 @@ export default function LiveMapPage() {
               <div className="fa-grid fa-cols-3 fa-keep-cols" style={{ gap: 8, margin: "12px 0 6px" }}>
                 <Mini label="ETA" value={selHot ? etaText(sel.distance_nm, sel.velocity_kts) : "—"} />
                 <Mini label="Speed" value={whole(sel.velocity_kts, "kt")} />
-                <Mini label="Altitude" value={whole(sel.altitude_ft_msl, "ft")} />
+                <Mini label="Altitude MSL" value={whole(sel.altitude_ft_msl, "ft")} />
               </div>
               {selRings.length > 0 && (
                 <div style={{ borderTop: "1px solid #232323", marginTop: 10, paddingTop: 10 }}>

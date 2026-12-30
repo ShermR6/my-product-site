@@ -173,7 +173,7 @@ export default function AircraftPage() {
                   {lv && !lv.on_ground ? (
                     <>
                       <Stat label="Distance" value={nm(lv.distance_nm)} />
-                      <Stat label="Altitude" value={whole(lv.altitude_ft_msl, "ft")} />
+                      <Stat label="Altitude MSL" value={whole(lv.altitude_ft_msl, "ft")} />
                       <Stat label="Speed" value={whole(lv.velocity_kts, "kt")} />
                     </>
                   ) : (
