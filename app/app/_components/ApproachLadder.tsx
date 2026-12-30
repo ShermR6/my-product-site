@@ -10,7 +10,8 @@ import type { LiveAircraft } from "../_lib/types";
 export type LadderStep = {
   key: string;
   label: string;
-  state: "done" | "next" | "waiting";
+  /** "none": no alert went out, and none is coming. */
+  state: "done" | "next" | "waiting" | "none";
   note: string;
 };
 
@@ -22,9 +23,11 @@ export function ladderSteps(rings: number[], sent: Map<string, Date>, a: LiveAir
 
   for (const r of rings) {
     const at = sent.get(ringKey(r));
-    const passed = !!at || (closing && a!.distance_nm < r);
-    if (passed) {
-      steps.push({ key: ringKey(r), label: `${r} nm`, state: "done", note: at ? `Sent ${clock(at)}` : "Passed" });
+    if (at) {
+      steps.push({ key: ringKey(r), label: `${r} nm`, state: "done", note: `Sent ${clock(at)}` });
+    } else if (closing && a!.distance_nm < r) {
+      // Already inside it, like a lap of the pattern: it was never crossed on the way in.
+      steps.push({ key: ringKey(r), label: `${r} nm`, state: "none", note: "—" });
     } else if (closing && !nextTaken) {
       nextTaken = true;
       const m = etaMinutes(a!.distance_nm - r, a!.velocity_kts);
@@ -35,9 +38,9 @@ export function ladderSteps(rings: number[], sent: Map<string, Date>, a: LiveAir
   }
 
   const landed = sent.get("landing");
-  const allRingsDone = steps.length > 0 && steps.every((s) => s.state === "done");
+  const insideAll = steps.length > 0 && steps.every((s) => s.state === "done" || s.state === "none");
   if (landed) steps.push({ key: "landing", label: "Landed", state: "done", note: `Sent ${clock(landed)}` });
-  else if (closing && allRingsDone) steps.push({ key: "landing", label: "Landed", state: "next", note: "Next" });
+  else if (closing && insideAll) steps.push({ key: "landing", label: "Landed", state: "next", note: "Next" });
   else steps.push({ key: "landing", label: "Landed", state: "waiting", note: "Waiting" });
   return steps;
 }
@@ -46,7 +49,7 @@ export function ladderSteps(rings: number[], sent: Map<string, Date>, a: LiveAir
  *  record (it left another airport, say) there is nothing left to wait for. */
 export function takeoffStep(sent: Date | null, a: LiveAircraft): LadderStep {
   if (sent) return { key: "takeoff", label: "Took off", state: "done", note: `Sent ${clock(sent)}` };
-  return { key: "takeoff", label: "Took off", state: "waiting", note: a.on_ground ? "Waiting" : "—" };
+  return { key: "takeoff", label: "Took off", ...(a.on_ground ? { state: "waiting", note: "Waiting" } : { state: "none", note: "—" }) };
 }
 
 export default function ApproachLadder({ steps, vertical }: { steps: LadderStep[]; vertical?: boolean }) {
@@ -56,7 +59,7 @@ export default function ApproachLadder({ steps, vertical }: { steps: LadderStep[
         {steps.map((s) => (
           <div key={s.key} style={{ display: "flex", alignItems: "center", gap: 10, padding: "5px 0" }}>
             <Mark state={s.state} size={18} />
-            <span style={{ flex: 1, fontSize: 13, color: s.state === "waiting" ? "var(--muted)" : "var(--text)" }}>
+            <span style={{ flex: 1, fontSize: 13, color: s.state === "waiting" || s.state === "none" ? "var(--muted)" : "var(--text)" }}>
               {s.key === "landing" || s.key === "takeoff" ? s.label : s.state === "done" ? `Crossed ${s.label}` : `Crosses ${s.label}`}
             </span>
             <span className="mono" style={{ fontSize: 11.5, color: s.state === "next" ? "var(--accent)" : "var(--faint)" }}>
@@ -85,7 +88,7 @@ function LadderPiece({ step, prev, first }: { step: LadderStep; prev?: LadderSte
       <div className="fa-ladder-step">
         <Mark state={step.state} />
         <div>
-          <div style={{ fontSize: 13, fontWeight: 600, color: step.state === "waiting" ? "var(--muted)" : "var(--text)" }}>{step.label}</div>
+          <div style={{ fontSize: 13, fontWeight: 600, color: step.state === "waiting" || step.state === "none" ? "var(--muted)" : "var(--text)" }}>{step.label}</div>
           <div className="mono" style={{ fontSize: 11, color: step.state === "next" ? "var(--accent)" : "var(--faint)" }}>{step.note}</div>
         </div>
       </div>

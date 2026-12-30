@@ -149,8 +149,8 @@ export default function LiveMapPage() {
   const sel = t.live.find((a) => a.tail_number === selected) ?? null;
   const selInfo = t.aircraft.find((a) => a.tail_number === selected);
   const selRings = selected ? ringsFor(selected, t.aircraft, t.airport) : [];
-  const selStage = sel ? stageOf(sel, selRings) : null;
-  const selHot = selStage === "final" || selStage === "inbound";
+  const selStage = sel ? stageOf(sel) : null;
+  const selHot = selStage === "arriving";
   const selRunway = sel && selHot ? runwayFor(sel, t.airport?.runway_info) : null;
   const sendsTo = t.integrations.filter((i) => i.enabled).map((i) => channelLabel(i.type));
   const selAge = sel ? Math.max(0, (t.now - (parseUtc(sel.last_seen)?.getTime() ?? t.now)) / 1000) : null;
@@ -403,8 +403,8 @@ export default function LiveMapPage() {
           .map((a) => ({ a, lv: t.live.find((x) => x.tail_number === a.tail_number) }))
           .sort((x, y) => rank(x.lv) - rank(y.lv) || (x.lv?.distance_nm ?? 1e9) - (y.lv?.distance_nm ?? 1e9))
           .map(({ a, lv }) => {
-            const stage = lv ? stageOf(lv, ringsFor(a.tail_number, t.aircraft, t.airport)) : null;
-            const hot = stage === "final" || stage === "inbound";
+            const stage = lv ? stageOf(lv) : null;
+            const hot = stage === "arriving";
             return (
               <button key={a.id} className="fa-dock-item" aria-pressed={selected === a.tail_number}
                 onClick={() => setSelected(selected === a.tail_number ? null : a.tail_number)}>

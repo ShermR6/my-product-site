@@ -140,8 +140,9 @@ export default function AircraftPage() {
             const paint = paintOf(a.tail_number, paints);
             const lv = t.live.find((x) => x.tail_number === a.tail_number);
             const rings = ringsFor(a.tail_number, t.aircraft, t.airport);
-            const stage = lv && !a.paused ? stageOf(lv, rings) : null;
-            const hot = stage === "final" || stage === "inbound";
+            const stage = lv && !a.paused ? stageOf(lv) : null;
+            const hot = stage === "arriving";
+            const flying = stage === "departing" || stage === "away";
             const custom = (a.alert_distances ?? []).length > 0;
             const last = t.recent.find((n) => n.aircraft_tail === a.tail_number);
             const lastAt = parseUtc(last?.sent_at);
@@ -162,8 +163,8 @@ export default function AircraftPage() {
                       {[a.friendly_name, a.aircraft_type].filter(Boolean).join(" · ") || "Type not set"}
                     </div>
                   </div>
-                  <span className={`fa-pilltag ${hot ? "live" : stage === "airborne" ? "" : "dim"}`}>
-                    <span className={`fa-dot ${hot ? "live" : stage === "airborne" ? "" : "hollow"}`} />
+                  <span className={`fa-pilltag ${hot ? "live" : flying ? "" : "dim"}`}>
+                    <span className={`fa-dot ${hot ? "live" : flying ? "" : "hollow"}`} />
                     {a.paused ? "Paused" : stage ? STAGE_LABEL[stage] : "Not in view"}
                   </span>
                 </div>

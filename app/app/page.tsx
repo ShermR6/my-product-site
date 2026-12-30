@@ -8,7 +8,7 @@ import { useMemo, useState } from "react";
 import { Box, Crosshair, Maximize2 } from "lucide-react";
 import { useTracker } from "./_lib/store";
 import {
-  ago, airportRings, channelLabel, clock, etaMinutes, eventLabel, groupEvents, inboundOf, isLost, nm, parseUtc, planOf,
+  ago, airportRings, channelLabel, clock, etaMinutes, eventLabel, groupEvents, arrivingOf, isLost, nm, parseUtc, planOf,
   recentAlertsFor, ringsFor, runwayFor, stageOf, STAGE_LABEL, whole,
 } from "./_lib/format";
 import { Card, PageHead, Tail } from "./_components/kit";
@@ -34,8 +34,8 @@ export default function DashboardPage() {
   const [tilt, setTilt] = useState(false);
   const [fitSeq, setFitSeq] = useState(0);
   const paints = Object.fromEntries(t.aircraft.map((a) => [a.tail_number, paintOf(a.tail_number, saved)]));
-  const inbound = inboundOf(t.live, t.aircraft, t.airport);
-  const lead = inbound[0] ?? null;
+  const arriving = arrivingOf(t.live);
+  const lead = arriving[0] ?? null;
   const airborne = t.live.filter((a) => !a.on_ground && !isLost(a, t.now));
   const lost = t.live.filter((a) => isLost(a, t.now));
   const place = t.airport?.airport_name || t.airport?.airport_code || "";
@@ -53,8 +53,8 @@ export default function DashboardPage() {
   const focus = (picked ? t.live.find((a) => a.tail_number === picked) : null) ?? lead;
   const focusRings = focus ? ringsFor(focus.tail_number, t.aircraft, t.airport) : airportRings(t.airport);
   const focusSteps = focus === lead ? steps : ladderSteps(focusRings, recentAlertsFor(focus!.tail_number, t.recent, focus), focus);
-  const focusStage = focus ? stageOf(focus, focusRings) : null;
-  const focusHot = focusStage === "final" || focusStage === "inbound";
+  const focusStage = focus ? stageOf(focus) : null;
+  const focusHot = focusStage === "arriving";
   const focusAge = focus ? Math.max(0, (t.now - (parseUtc(focus.last_seen)?.getTime() ?? t.now)) / 1000) : null;
 
   const lat = Number(t.airport?.latitude);
@@ -75,18 +75,18 @@ export default function DashboardPage() {
     title = `${lead.tail_number} is ${lead.distance_nm.toFixed(1)} nm out.`;
     const m = etaMinutes(lead.distance_nm, lead.velocity_kts);
     const done = steps.filter((s) => s.key !== "landing" && s.state === "done").length;
-    const left = steps.filter((s) => s.key !== "landing").length - done;
+    const left = steps.filter((s) => s.key !== "landing" && (s.state === "next" || s.state === "waiting")).length;
     sub = [
-      m ? `About ${plural(m, "minute")} away${leadRunway ? `, lined up for runway ${leadRunway}` : ""}.` : leadRunway ? `Inbound, lined up for runway ${leadRunway}.` : "Inbound.",
-      leadRings.length ? `${plural(done, "ring alert")} sent, ${left} to go.` : "",
-      inbound.length > 1 ? `${plural(inbound.length - 1, "more aircraft", "more aircraft")} inbound.` : "",
+      m ? `About ${plural(m, "minute")} away${leadRunway ? `, lined up for runway ${leadRunway}` : ""}.` : leadRunway ? `Arriving, lined up for runway ${leadRunway}.` : "Arriving.",
+      done + left > 0 ? `${plural(done, "ring alert")} sent, ${left} to go.` : "",
+      arriving.length > 1 ? `${plural(arriving.length - 1, "more aircraft", "more aircraft")} arriving.` : "",
     ].filter(Boolean).join(" ");
   } else if (airborne.length === 1) {
     title = `${airborne[0].tail_number} is airborne.`;
-    sub = `${nm(airborne[0].distance_nm)} from ${t.airport?.airport_code ?? "the airport"}, not inbound yet.`;
+    sub = `${nm(airborne[0].distance_nm)} from ${t.airport?.airport_code ?? "the airport"}, not arriving yet.`;
   } else if (airborne.length > 1) {
     title = `${airborne.length} aircraft airborne.`;
-    sub = "None inbound right now.";
+    sub = "None arriving right now.";
   } else if (lost.length === 1) {
     title = `Lost track of ${lost[0].tail_number}.`;
     sub = `Last heard ${nm(lost[0].distance_nm)} from ${t.airport?.airport_code ?? "the airport"}, ${ago((t.now - (parseUtc(lost[0].last_seen)?.getTime() ?? t.now)) / 1000)}.`;
@@ -116,8 +116,8 @@ export default function DashboardPage() {
   const hangar = t.aircraft
     .map((ac) => {
       const lv = t.live.find((x) => x.tail_number === ac.tail_number);
-      const stage = lv ? stageOf(lv, ringsFor(ac.tail_number, t.aircraft, t.airport)) : null;
-      return { ac, lv, stage, hot: stage === "final" || stage === "inbound" };
+      const stage = lv ? stageOf(lv) : null;
+      return { ac, lv, stage, hot: stage === "arriving" };
     })
     .sort((a, b) => Number(b.hot) - Number(a.hot) || Number(!!b.lv && !b.lv.on_ground) - Number(!!a.lv && !a.lv.on_ground))
     .slice(0, 4);
@@ -219,8 +219,8 @@ export default function DashboardPage() {
           )}
           {t.aircraft.slice(0, 6).map((ac) => {
             const lv = t.live.find((x) => x.tail_number === ac.tail_number);
-            const stage = lv ? stageOf(lv, ringsFor(ac.tail_number, t.aircraft, t.airport)) : null;
-            const hot = stage === "final" || stage === "inbound";
+            const stage = lv ? stageOf(lv) : null;
+            const hot = stage === "arriving";
             return (
               <Link key={ac.id} href="/app/aircraft" className="fa-row">
                 <span className="fa-paint-dot" style={{ background: paints[ac.tail_number] }} />

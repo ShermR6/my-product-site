@@ -101,6 +101,8 @@ export type LiveAircraft = {
   velocity_kts: number | null;
   heading: number | null;
   is_approaching: boolean;
+  /** While flying: "arriving", "departing" or "away". */
+  flight_status?: string | null;
   last_seen: string;
   latitude: number | null;
   longitude: number | null;

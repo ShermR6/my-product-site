@@ -91,7 +91,8 @@ export function airportRings(airport: AirportConfig | null): number[] {
   return (airport?.alert_distances_nm ?? []).map(Number).filter((n) => isFinite(n) && n > 0).sort((a, b) => b - a);
 }
 
-export type Stage = "ground" | "airborne" | "inbound" | "final" | "lost";
+/** What an aircraft is doing. While it flies this is the backend's own call, the one its ring alerts go by. */
+export type Stage = "ground" | "departing" | "away" | "arriving" | "lost";
 
 /** How long an airborne aircraft can go unheard before its position stops being treated as current. */
 export const LOST_AFTER_MS = 3 * 60 * 1000;
@@ -103,30 +104,24 @@ export function isLost(a: LiveAircraft, now = Date.now()): boolean {
   return seen != null && now - seen > LOST_AFTER_MS;
 }
 
-export function stageOf(a: LiveAircraft, rings: number[]): Stage {
+export function stageOf(a: LiveAircraft): Stage {
   if (a.on_ground) return "ground";
   if (isLost(a)) return "lost";
-  if (!a.is_approaching || !rings.length) return "airborne";
-  if (a.distance_nm > rings[0] + 0.9) return "airborne";
-  return a.distance_nm <= rings[rings.length - 1] + 0.9 || rings.length === 1 ? "final" : "inbound";
+  if (a.is_approaching) return "arriving";
+  return a.flight_status === "departing" ? "departing" : "away";
 }
 
 export const STAGE_LABEL: Record<Stage, string> = {
   ground: "On the ground",
-  airborne: "Airborne",
-  inbound: "Inbound",
-  final: "On final",
+  departing: "Departing",
+  away: "Away",
+  arriving: "Arriving",
   lost: "Signal lost",
 };
 
-/** Tracked aircraft that are airborne and closing, nearest first. */
-export function inboundOf(live: LiveAircraft[], fleet: Aircraft[], airport: AirportConfig | null): LiveAircraft[] {
-  return live
-    .filter((a) => {
-      const s = stageOf(a, ringsFor(a.tail_number, fleet, airport));
-      return s === "inbound" || s === "final";
-    })
-    .sort((a, b) => a.distance_nm - b.distance_nm);
+/** Tracked aircraft on their way in, nearest first. */
+export function arrivingOf(live: LiveAircraft[]): LiveAircraft[] {
+  return live.filter((a) => stageOf(a) === "arriving").sort((a, b) => a.distance_nm - b.distance_nm);
 }
 
 /** Alerts sent for this aircraft in the last two hours, newest per alert type. */
