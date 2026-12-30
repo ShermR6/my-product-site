@@ -13,12 +13,12 @@ import { Box, Crosshair, LocateFixed, Pause, Play, X } from "lucide-react";
 import { useTracker } from "../_lib/store";
 import { api } from "../_lib/tracker";
 import {
-  ago, airportRings, channelLabel, clock, clockSeconds, dayLabel, etaText, eventLabel, nm, offsetNm, parseUtc, recentAlertsFor, ringsFor, runwayFor, stageOf, STAGE_LABEL, whole,
+  ago, airportRings, channelLabel, clock, clockSeconds, dayLabel, etaText, eventLabel, nm, offsetNm, parseUtc, recentAlertsFor, ringsFor, runwayFor, stageOf, STAGE_LABEL, takeoffFor, whole,
 } from "../_lib/format";
 import type { FlightTrail, GroundRange, RecordedFlight, RecordedFlightDetail } from "../_lib/types";
 import { fixAt, gapsOf, REPLAY_GAP_S, REPLAY_SPEEDS, useReplayClock } from "../_lib/replay";
 import { Tail } from "../_components/kit";
-import ApproachLadder, { ladderSteps } from "../_components/ApproachLadder";
+import ApproachLadder, { ladderSteps, takeoffStep } from "../_components/ApproachLadder";
 import type { MapCoverage, MapFlight, MapPlane } from "../_components/MapGL";
 import Plane3D from "../_components/Plane3D";
 import { ClaimRow } from "../_components/Claim";
@@ -307,8 +307,11 @@ export default function LiveMapPage() {
               </div>
               {selRings.length > 0 && (
                 <div style={{ borderTop: "1px solid #232323", marginTop: 10, paddingTop: 10 }}>
-                  <div className="fa-eyebrow" style={{ marginBottom: 6 }}>Alerts this approach</div>
-                  <ApproachLadder vertical steps={ladderSteps(selRings, recentAlertsFor(selected, t.recent, sel), sel)} />
+                  <div className="fa-eyebrow" style={{ marginBottom: 6 }}>Alerts this flight</div>
+                  <ApproachLadder vertical steps={[
+                    takeoffStep(takeoffFor(t.recent, sel), sel),
+                    ...ladderSteps(selRings, recentAlertsFor(selected, t.recent, sel), sel),
+                  ]} />
                 </div>
               )}
               {flightSince && <div className="fa-note" style={{ marginTop: 10 }}>Flight path on the map since {clock(flightSince)}</div>}

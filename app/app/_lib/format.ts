@@ -174,6 +174,32 @@ export function recentAlertsFor(tail: string, recent: NotificationLog[], a?: Liv
   return out;
 }
 
+/** A takeoff alert older than this is not shown as the current flight's. */
+const TAKEOFF_SHOWN_MS = 12 * 3600 * 1000;
+
+/**
+ * When the takeoff alert for this aircraft's flight went out, or null. A flight
+ * can last hours, so this looks back further than recentAlertsFor. On the
+ * ground it is the takeoff of the flight that just ended, for as long as that
+ * flight's other alerts are listed too.
+ */
+export function takeoffFor(recent: NotificationLog[], a: LiveAircraft, now = Date.now()): Date | null {
+  let took: Date | null = null;
+  let landed: Date | null = null;
+  for (const n of recent) {
+    if (n.aircraft_tail !== a.tail_number) continue;
+    const at = parseUtc(n.sent_at);
+    if (!at) continue;
+    if (n.alert_type === "takeoff" && (!took || at > took)) took = at;
+    if (n.alert_type === "landing" && (!landed || at > landed)) landed = at;
+  }
+  if (!took || now - took.getTime() > TAKEOFF_SHOWN_MS) return null;
+  const ended = landed && landed > took ? landed : null;
+  if (a.on_ground) return now - (ended ?? took).getTime() <= 2 * 3600 * 1000 ? took : null;
+  // In the air a while after landing: a new flight, whose takeoff went unreported.
+  return ended && now - ended.getTime() > AIRBORNE_AFTER_LANDING_MS ? null : took;
+}
+
 /** Longest quiet stretch inside one approach: 10 nm to touchdown is about 10 minutes. */
 const APPROACH_SILENCE_MS = 30 * 60 * 1000;
 

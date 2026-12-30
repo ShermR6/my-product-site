@@ -42,6 +42,13 @@ export function ladderSteps(rings: number[], sent: Map<string, Date>, a: LiveAir
   return steps;
 }
 
+/** Pure: the step a flight starts with. In the air with no takeoff alert on
+ *  record (it left another airport, say) there is nothing left to wait for. */
+export function takeoffStep(sent: Date | null, a: LiveAircraft): LadderStep {
+  if (sent) return { key: "takeoff", label: "Took off", state: "done", note: `Sent ${clock(sent)}` };
+  return { key: "takeoff", label: "Took off", state: "waiting", note: a.on_ground ? "Waiting" : "—" };
+}
+
 export default function ApproachLadder({ steps, vertical }: { steps: LadderStep[]; vertical?: boolean }) {
   if (vertical) {
     return (
@@ -50,7 +57,7 @@ export default function ApproachLadder({ steps, vertical }: { steps: LadderStep[
           <div key={s.key} style={{ display: "flex", alignItems: "center", gap: 10, padding: "5px 0" }}>
             <Mark state={s.state} size={18} />
             <span style={{ flex: 1, fontSize: 13, color: s.state === "waiting" ? "var(--muted)" : "var(--text)" }}>
-              {s.key === "landing" ? "Landed" : s.state === "done" ? `Crossed ${s.label}` : `Crosses ${s.label}`}
+              {s.key === "landing" || s.key === "takeoff" ? s.label : s.state === "done" ? `Crossed ${s.label}` : `Crosses ${s.label}`}
             </span>
             <span className="mono" style={{ fontSize: 11.5, color: s.state === "next" ? "var(--accent)" : "var(--faint)" }}>
               {s.note.replace(/^Sent /, "").replace(/^Next · /, "")}
