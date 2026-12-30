@@ -21,7 +21,7 @@ import { Tail } from "../_components/kit";
 import ApproachLadder, { ladderSteps, takeoffStep } from "../_components/ApproachLadder";
 import type { MapCoverage, MapFlight, MapPlane } from "../_components/MapGL";
 import Plane3D from "../_components/Plane3D";
-import { ClaimRow } from "../_components/Claim";
+import { ClaimRow, claimable } from "../_components/Claim";
 import { paintOf, usePaints } from "../_lib/paint";
 import { mapPlanes } from "../_lib/mapPlanes";
 
@@ -330,7 +330,7 @@ export default function LiveMapPage() {
             </p>
           )}
 
-          {!replay && t.people > 1 && <div style={{ marginTop: 10 }}><ClaimRow aircraftId={selInfo?.id} /></div>}
+          {!replay && claimable(t, selInfo?.id) && <div style={{ marginTop: 10 }}><ClaimRow aircraftId={selInfo?.id} /></div>}
 
           {!replay && flights && flights.tail === selected && (
             <div style={{ borderTop: "1px solid #232323", marginTop: 12, paddingTop: 10 }}>

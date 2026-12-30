@@ -1,0 +1,42 @@
+/* Organization page. The person rows, invites and own alerts are in app.css. */
+
+/* What "Set hours", "Invite" and the like scroll to: clear of the top bar. */
+.org-anchor { scroll-margin-top: 120px; min-width: 0; }
+.org-top { display: flex; flex-direction: column; gap: 16px; margin-bottom: 16px; }
+.org-strong { font-size: 14px; font-weight: 600; }
+.org-clip { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.org-foot { padding-top: 12px; }
+
+/* Setup checklist */
+.org-steps { list-style: none; margin: 0; padding: 0; }
+.org-step { display: flex; align-items: center; gap: 12px; min-height: 52px; padding: 8px 0; border-top: 1px solid #1E1E1E; }
+.org-step:first-child { border-top: 0; }
+.org-step-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.org-step-done { font-size: 14px; color: var(--muted); }
+.org-tick { width: 22px; height: 22px; flex: none; border-radius: 50%; border: 1.5px solid #3A3A3A; display: inline-flex; align-items: center; justify-content: center; }
+.org-tick.done { background: var(--text); border-color: var(--text); color: var(--cta-text); }
+
+/* Right now */
+.org-now { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 28px; }
+.org-now-head { display: flex; align-items: center; gap: 8px; margin: 0 0 6px; font-size: 13px; font-weight: 500; color: var(--muted); }
+.org-now-row { display: flex; align-items: center; gap: 10px; min-height: 40px; min-width: 0; font-size: 13.5px; }
+.org-now-row > .fa-note { font-size: 13px; }
+.org-live { color: var(--accent); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.org-end { margin-left: auto; flex: none; }
+
+/* People: a second and third line under the name, also on a phone */
+.fa-person-who .org-person-more { white-space: normal; overflow-wrap: anywhere; font-size: 12.5px; color: var(--faint); margin-top: 3px; }
+.org-person-state { display: inline-flex; align-items: center; gap: 7px; color: var(--muted); }
+.org-person-state.on { color: var(--text); }
+
+/* Activity */
+.org-day + .org-day { margin-top: 14px; }
+.org-day-name { margin: 0 0 4px; font-size: 12.5px; font-weight: 600; color: var(--muted); }
+.org-act { display: flex; gap: 14px; padding: 6px 0; font-size: 13.5px; }
+.org-act-time { flex: none; width: 42px; font-size: 12px; line-height: 20px; color: var(--faint); }
+.org-act-text { min-width: 0; overflow-wrap: anywhere; line-height: 20px; }
+
+@media (max-width: 860px) {
+  .org-now { grid-template-columns: minmax(0, 1fr); gap: 0; }
+  .org-now > section + section { margin-top: 14px; padding-top: 14px; border-top: 1px solid #1E1E1E; }
+}

@@ -1,19 +1,27 @@
 "use client";
 
-// Organization: the people who share this account, who is on duty, and the
-// alerts each of them gets on their own phone and email. Channels shared by everyone (Discord,
-// Slack...) are on Integrations. The tracker backend decides who may do what
+// Organization: what the team is doing right now, its working hours, the
+// people who share this account, and the alerts each of them gets on their own
+// phone and email. Channels shared by everyone (Discord, Slack...) are on Integrations. The tracker backend decides who may do what
 // (orgs.py); this page only leaves out what it would refuse.
 
+import "./org.css";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "next/navigation";
-import { Copy, Mail, MessageSquare, Pencil, UserPlus } from "lucide-react";
-import { clock, parseUtc } from "../_lib/format";
+import { Copy, Pencil, UserPlus } from "lucide-react";
 import { useTracker } from "../_lib/store";
 import { api, errorText } from "../_lib/tracker";
 import { airportRings, eventLabel, ringKey } from "../_lib/format";
 import type { MyAlerts, Org, OrgInvite, OrgMember, OrgRole, SentInvite } from "../_lib/types";
 import { Btn, Card, Empty, Field, Modal, PageHead, Toggle } from "../_components/kit";
+import Activity from "./Activity";
+import RightNow from "./RightNow";
+import Schedule from "./Schedule";
+import Setup from "./Setup";
+import { dateText, goTo, nextText, untilText, workingOf } from "./when";
+
+/** How often the page reads the organization and its activity again by itself. */
+const REFRESH_MS = 60_000;
 
 const ROLE: Record<OrgRole, string> = { owner: "Owner", admin: "Admin", member: "Member" };
 
@@ -25,11 +33,22 @@ export default function OrganizationPage() {
   const [leaving, setLeaving] = useState(false);
   const welcome = useSearchParams().has("joined");
 
+  // Goes up with every reload, so the activity list is read again too.
+  const [rev, setRev] = useState(0);
+
   const load = useCallback(
-    () => api<Org>("org").then((o) => { setOrg(o); setErr(""); }).catch((e) => setErr(errorText(e))),
+    () => api<Org>("org").then((o) => { setOrg(o); setErr(""); }).catch((e) => setErr(errorText(e))).finally(() => setRev((n) => n + 1)),
     []
   );
-  useEffect(() => { load(); }, [load]);
+  useEffect(() => {
+    load();
+    // A refresh that fails leaves the page as it was; the next one is a minute away.
+    const id = window.setInterval(() => {
+      if (document.hidden) return;
+      api<Org>("org").then((o) => { setOrg(o); setErr(""); }).catch(() => {}).finally(() => setRev((n) => n + 1));
+    }, REFRESH_MS);
+    return () => window.clearInterval(id);
+  }, [load]);
 
   if (!org) {
     return (
@@ -60,14 +79,21 @@ export default function OrganizationPage() {
         <div className="fa-banner" role="status"><span>You&apos;re in. Choose below which alerts reach your own phone and email.</span></div>
       )}
 
+      <div className="org-top">
+        <Setup org={org} onRename={() => setRenaming(true)} />
+        <RightNow org={org} reload={load} />
+        <div id="org-schedule" className="org-anchor"><Schedule org={org} reload={load} /></div>
+      </div>
+
       <div className="fa-split">
         <div className="fa-stack">
           <People org={org} reload={load} />
-          {manages && <Invites org={org} reload={load} />}
+          {manages && <div id="org-invite" className="org-anchor"><Invites org={org} reload={load} /></div>}
+          <Activity rev={rev} />
         </div>
         <div className="fa-stack">
-          {org.members.length > 1 && <Duty org={org} reload={load} />}
-          <OwnAlerts onSaved={load} />
+          <Duty org={org} reload={load} />
+          <div id="org-my-alerts" className="org-anchor"><OwnAlerts onSaved={load} /></div>
         </div>
       </div>
 
@@ -128,6 +154,7 @@ function Rename({ name, onClose, onDone }: { name: string; onClose: () => void; 
 }
 
 function People({ org, reload }: { org: Org; reload: () => Promise<void> }) {
+  const t = useTracker();
   const [removing, setRemoving] = useState<OrgMember | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [err, setErr] = useState("");
@@ -144,18 +171,26 @@ function People({ org, reload }: { org: Org; reload: () => Promise<void> }) {
       {org.members.map((m) => {
         // The owner runs the admins; an admin runs the members.
         const removable = !m.you && m.role !== "owner" && (org.role === "owner" || (org.role === "admin" && m.role === "member"));
+        const w = workingOf(m);
+        // A claim carries the name only: with two people of one name, it is nobody's here.
+        const alone = org.members.filter((x) => x.name === m.name).length === 1;
+        const has = t.claims.filter((c) => (m.you ? c.yours : !c.yours && alone && c.by === m.name)).map((c) => c.tail_number);
+        const ways = [m.email_on && "email", m.sms_on && "text"].filter(Boolean).join(" and ");
+        const state = w.on ? `Working${w.until ? ` until ${untilText(w, org.timezone)}` : ""}` : w.next ? `Off, next ${nextText(w.next, org.timezone, t.now)}` : "Off";
         return (
           <div key={m.id} className="fa-person">
             <span className="fa-person-mark" aria-hidden="true">{initials(m.name)}</span>
             <div className="fa-person-who">
               <div style={{ fontSize: 14, fontWeight: 600 }}>{m.name}{m.you && <span className="fa-note" style={{ fontWeight: 400 }}> (you)</span>}</div>
               <div className="fa-note">{m.email}</div>
+              <div className="org-person-more">
+                <span className={`org-person-state${w.on ? " on" : ""}`}><span className={`fa-dot${w.on ? "" : " hollow"}`} aria-hidden="true" />{state}</span>
+                {has.length > 0 && <> · Has {has.join(", ")}</>}
+              </div>
+              <div className="org-person-more">
+                {[ways ? `Own alerts by ${ways}` : m.you ? "No alerts of your own" : "No alerts of their own", m.joined_at && `Joined ${dateText(m.joined_at)}`].filter(Boolean).join(" · ")}
+              </div>
             </div>
-            <span className="fa-person-own">
-              {m.on_duty_until && <span className="fa-pilltag fa-person-duty" title={`On duty until ${clock(parseUtc(m.on_duty_until))}`}>On duty</span>}
-              {m.email_on && <span title="Gets alerts by email"><Mail size={15} aria-label="Gets alerts by email" /></span>}
-              {m.sms_on && <span title="Gets alerts by text"><MessageSquare size={15} aria-label="Gets alerts by text" /></span>}
-            </span>
             {org.role === "owner" && m.role !== "owner" ? (
               <select className="fa-input fa-person-role" aria-label={`What ${m.name} can do`} disabled={busy === m.id} value={m.role} onChange={(e) => setRole(m, e.target.value)}>
                 <option value="member">Member</option>
@@ -184,13 +219,14 @@ function People({ org, reload }: { org: Org; reload: () => Promise<void> }) {
   );
 }
 
-/** Going on and off duty, and whether people's own alerts wait for it. */
+/** Going on and off duty by hand, on top of the schedule, and whether people's own alerts wait for it. */
 function Duty({ org, reload }: { org: Org; reload: () => Promise<void> }) {
+  const t = useTracker();
   const [busy, setBusy] = useState<string | null>(null);
   const [err, setErr] = useState("");
   const me = org.members.find((m) => m.you);
-  const onDuty = org.members.filter((m) => m.on_duty_until);
-  const until = parseUtc(me?.on_duty_until);
+  const mine = me ? workingOf(me) : null;
+  const working = org.members.filter((m) => workingOf(m).on);
 
   async function run(what: string, job: () => Promise<unknown>) {
     setBusy(what); setErr("");
@@ -199,15 +235,21 @@ function Duty({ org, reload }: { org: Org; reload: () => Promise<void> }) {
     finally { setBusy(null); }
   }
 
+  const why = !mine?.on
+    ? `${mine?.next ? `Your next shift starts ${nextText(mine.next, org.timezone, t.now)}. ` : ""}Switching on lasts 12 hours.`
+    : mine.why === "shift"
+      ? `You're on the schedule until ${untilText(mine, org.timezone)}. Switch off to finish early.`
+      : `Until ${untilText(mine, org.timezone)}, then it switches off by itself.`;
+
   return (
-    <Card title="On duty" note={onDuty.length ? onDuty.map((m) => (m.you ? "You" : m.name)).join(", ") : "Nobody right now"}>
+    <Card title="On duty" note={working.length ? working.map((m) => (m.you ? "You" : m.name)).join(", ") : "Nobody right now"}>
       <div className="fa-own" style={{ borderTop: 0, paddingTop: 0 }}>
         <div className="fa-own-head">
           <span>
             <span style={{ fontSize: 14, fontWeight: 600, display: "block" }}>I&apos;m on duty</span>
-            <span className="fa-note">{until ? `Until ${clock(until)}, then it switches off by itself.` : "Switches off by itself after 12 hours."}</span>
+            <span className="fa-note">{why}</span>
           </span>
-          <Toggle label="I'm on duty" on={!!until} disabled={busy !== null}
+          <Toggle label="I'm on duty" on={!!mine?.on} disabled={busy !== null}
             onChange={(v) => run("me", () => api("org/my-duty", { method: "PUT", body: { on: v } }))} />
         </div>
       </div>
@@ -217,17 +259,24 @@ function Duty({ org, reload }: { org: Org; reload: () => Promise<void> }) {
             <span style={{ fontSize: 14, fontWeight: 600, display: "block" }}>Only people on duty get their own alerts</span>
             <span className="fa-note">
               {org.duty_only
-                ? "Off duty, nobody's phone or email gets alerts. The shared channels still get every one."
-                : "Off: everyone's own alerts arrive whether they're on duty or not."}
+                ? "On duty means in their scheduled hours, or switched on here. When nobody is, only the shared channels get alerts."
+                : "Off: everyone's own alerts arrive whether they're working or not. Switch on to follow the schedule."}
             </span>
           </span>
           <Toggle label="Only people on duty get their own alerts" on={org.duty_only} disabled={org.role === "member" || busy !== null}
             onChange={(v) => run("org", () => api("org", { method: "PUT", body: { duty_only: v } }))} />
         </div>
       </div>
-      <p className="fa-note" style={{ marginTop: 12 }}>
-        By text: reply DUTY ON, DUTY OFF or WHOSON to any FinalPing alert text. ACK answers the alert, CLAIM says you have that aircraft.
-      </p>
+      {org.members.length === 1 ? (
+        <p className="fa-note" style={{ marginTop: 12 }}>
+          It&apos;s just you so far. Invite your team to use this, and everyone sees who is working.{" "}
+          {org.role !== "member" && org.member_limit !== 1 && <button className="fa-link" onClick={() => goTo("org-invite", true)}>Invite someone</button>}
+        </p>
+      ) : (
+        <p className="fa-note" style={{ marginTop: 12 }}>
+          By text: reply DUTY ON, DUTY OFF or WHOSON to any FinalPing alert text. ACK answers the alert, CLAIM says you have that aircraft.
+        </p>
+      )}
       {err && <p className="fa-error" role="alert">{err}</p>}
     </Card>
   );

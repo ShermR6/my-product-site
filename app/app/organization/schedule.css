@@ -1,0 +1,60 @@
+/* The Schedule card on the Organization page (Schedule.tsx). */
+.fs-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.fs-bar { display: flex; align-items: center; justify-content: space-between; gap: 14px; }
+.fs-nav { display: flex; align-items: center; gap: 8px; flex: none; }
+.fs-nav button:disabled { opacity: 0.45; cursor: default; }
+
+.fs-scroll { position: relative; overflow-x: auto; margin-top: 14px; transition: opacity 0.15s; }
+.fs-scroll[data-stale] { opacity: 0.5; }
+.fs-week { width: 100%; min-width: 860px; border-collapse: separate; border-spacing: 0; table-layout: fixed; }
+.fs-week th, .fs-week td { padding: 0; border-bottom: 1px solid #1E1E1E; text-align: left; font-weight: 400; vertical-align: top; }
+.fs-week tbody tr:last-child > * { border-bottom: 0; }
+.fs-week thead th { padding: 8px 9px; font-size: 12.5px; color: var(--muted); }
+.fs-week thead th span { color: var(--faint); }
+.fs-week thead th[aria-current="date"], .fs-week thead th[aria-current="date"] span { color: var(--text); font-weight: 600; }
+.fs-week thead th[aria-current="date"], .fs-week td[data-today] { background: rgba(255, 255, 255, 0.045); }
+.fs-week tr > :first-child { position: sticky; left: 0; z-index: 1; width: 170px; background: var(--panel); }
+
+.fs-person { width: 100%; min-height: 48px; padding: 8px 10px 8px 0; display: flex; align-items: center; gap: 9px; border: 0; background: none; text-align: left; font-size: 13.5px; font-weight: 600; }
+.fs-person svg { flex: none; color: var(--faint); }
+.fs-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fs-name .fa-note { font-weight: 400; }
+.fs-cell { position: relative; width: 100%; min-height: 48px; padding: 8px 9px; display: flex; flex-direction: column; justify-content: center; align-items: flex-start; gap: 3px; border: 0; border-radius: 8px; background: none; text-align: left; }
+button.fs-person, button.fs-cell { cursor: pointer; }
+button.fs-person:disabled, button.fs-cell:disabled { cursor: default; }
+button.fs-person:hover:not(:disabled) .fs-name { text-decoration: underline; text-underline-offset: 3px; }
+button.fs-cell:hover:not(:disabled) { background: rgba(255, 255, 255, 0.07); }
+:is(.fs-person, .fs-cell, .fs-text-btn):focus-visible { outline: 2px solid var(--text); outline-offset: -2px; }
+.fs-hours { font-size: 11.5px; white-space: nowrap; }
+.fs-hours small { display: block; font-size: 10.5px; color: var(--faint); }
+.fs-off { font-size: 12.5px; color: var(--faint); }
+.fs-week td[data-working] .fs-hours { color: var(--accent); }
+.fs-add { color: var(--faint); opacity: 0; }
+button.fs-cell:hover .fs-add, button.fs-cell:focus-visible .fs-add { opacity: 1; }
+/* A date with hours of its own. */
+.fs-own { width: 5px; height: 5px; border-radius: 50%; background: var(--muted); }
+.fs-cell .fs-own { position: absolute; top: 7px; right: 7px; }
+.fs-key { display: flex; align-items: center; gap: 8px; margin-top: 12px; }
+
+/* the editors */
+.fs-shifts { margin-top: 12px; }
+.fs-shift { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; }
+.fs-shift .fa-input { flex: 0 1 128px; min-width: 0; color-scheme: dark; }
+.fs-next { flex: 1; min-width: 0; white-space: nowrap; }
+.fs-text-btn { display: inline-flex; align-items: center; gap: 6px; padding: 4px 0; border: 0; border-radius: 4px; background: none; font-size: 12.5px; font-weight: 500; color: var(--muted); cursor: pointer; }
+.fs-text-btn:hover { color: var(--text); }
+
+@media (hover: none) { .fs-add { opacity: 1; } }
+@media (max-width: 860px) {
+  .fs-bar { flex-direction: column; align-items: stretch; }
+  .fs-nav { justify-content: space-between; }
+  .fs-week { min-width: 800px; }
+  .fs-week tr > :first-child { width: 122px; }
+  .fs-person { min-height: 52px; font-size: 13px; gap: 7px; }
+  .fs-cell { min-height: 52px; }
+  .fs-text-btn { padding: 9px 0; }
+  .fs-shift { gap: 7px; flex-wrap: wrap; }
+  .fs-shift .fa-input { flex: 1 1 116px; padding: 0 9px; }
+  .fs-shift .fs-next { order: 1; flex-basis: 100%; }
+  .fs-shift .fs-next:empty { display: none; }
+}

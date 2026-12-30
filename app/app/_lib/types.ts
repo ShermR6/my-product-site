@@ -28,6 +28,51 @@ export type OrgMember = {
   joined_at: string | null;
   /** When their time on duty ends. null: off duty. */
   on_duty_until: string | null;
+  working?: Working;
+};
+
+/** Whether someone is working now: switched on by hand, or inside one of their shifts. */
+export type Working = {
+  on: boolean;
+  why: "manual" | "shift" | null;
+  until: string | null;
+  /** When off: the start of their next shift in the coming two weeks. */
+  next: string | null;
+};
+
+/** "08:00" to "17:00" in the home airport's time. An end at or before the start is the next day. */
+export type Shift = { start: string; end: string };
+
+export type OrgSchedule = {
+  timezone: string;
+  /** Dates are YYYY-MM-DD at the home airport. Weeks run Monday to Sunday. */
+  today: string;
+  week_start: string;
+  can_edit: boolean;
+  members: {
+    id: string;
+    name: string;
+    you: boolean;
+    /** day: 0 is Monday. */
+    weekly: (Shift & { day: number })[];
+    /** own: this date has hours of its own. off: own, with none (a day off). */
+    days: { date: string; shifts: Shift[]; off: boolean; own: boolean }[];
+  }[];
+};
+
+export type OrgActivityKind =
+  | "claimed" | "released" | "acked" | "duty_on" | "duty_off" | "joined" | "left" | "removed"
+  | "invited" | "role_changed" | "schedule_changed" | "renamed";
+
+export type OrgActivity = {
+  id: string;
+  at: string;
+  kind: OrgActivityKind | string;
+  /** null: a shared phone, or nobody in particular. */
+  who: string | null;
+  you: boolean;
+  tail: string | null;
+  about: string | null;
 };
 
 export type OrgInvite = { id: string; email: string; role: "admin" | "member"; sent_at: string; expires_at: string };
@@ -39,6 +84,11 @@ export type Org = {
   member_limit: number | null;
   /** People's own alerts go only to whoever is on duty. */
   duty_only: boolean;
+  /** Somebody gave it a name. */
+  named?: boolean;
+  /** Anybody has working hours set. */
+  has_schedule?: boolean;
+  timezone?: string;
   members: OrgMember[];
   /** Empty for plain members, who may not see them. */
   invites: OrgInvite[];
