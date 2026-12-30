@@ -28,6 +28,7 @@ function askToSubscribe(): ApiError {
 function detailOf(body: unknown, fallback: string): string {
   if (body && typeof body === "object" && "detail" in body) {
     const d = (body as { detail: unknown }).detail;
+    if (d === "tracker_unavailable") return fallback;      // for the page's code, not for people
     if (typeof d === "string") return d;
     // FastAPI validation errors: [{loc, msg}, ...]
     if (Array.isArray(d)) {

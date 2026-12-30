@@ -5,18 +5,15 @@
 // scripts. It rides in an httpOnly cookie and is attached by the proxy at
 // app/api/tracker/[...path].
 //
-// Minting reuses the bridge the desktop Google sign-in already has: store a
-// short-lived single-use token on the user's row, hand it to the backend's
-// /api/auth/google-desktop, and the backend confirms it by calling this site's
-// /api/auth/google/desktop-verify. Nothing on the backend had to change.
-//
-// Known limit: the bridge column is shared with the desktop flow, so a desktop
-// Google sign-in landing in the same few hundred milliseconds fails once and
-// has to be retried.
+// Minting goes over the bridge the desktop Google sign-in used: hand a signed
+// token (lib/bridgeToken) to the backend's /api/auth/google-desktop, and the
+// backend confirms it by calling this site's /api/auth/google/desktop-verify.
+// Several requests may do this at the same moment without upsetting each other.
 
 import crypto from "crypto";
 import { prisma } from "@/lib/prisma";
 import { INTERNAL_SECRET } from "@/lib/internalSecret";
+import { makeBridgeToken } from "@/lib/bridgeToken";
 
 export const TRACKER_URL =
   process.env.TRACKER_API_URL ?? "https://aircraft-tracker-backend-production.up.railway.app";
@@ -65,21 +62,12 @@ export async function mintTrackerToken(email: string): Promise<string> {
   const user = await prisma.user.findUnique({ where: { email: normalized }, select: { id: true } });
   if (!user) throw new TrackerAuthError("no_account");
 
-  const bridgeToken = crypto.randomBytes(32).toString("hex");
-  await prisma.user.update({
-    where: { id: user.id },
-    data: {
-      desktopOAuthToken: bridgeToken,
-      desktopOAuthExpiry: new Date(Date.now() + 2 * 60 * 1000),
-    },
-  });
-
   let res: Response;
   try {
     res = await fetch(`${TRACKER_URL}/api/auth/google-desktop`, {
       method: "POST",
       headers: { "Content-Type": "application/json", ...TRACKER_ORIGIN_HEADERS },
-      body: JSON.stringify({ token: bridgeToken, email: normalized }),
+      body: JSON.stringify({ token: makeBridgeToken(normalized), email: normalized }),
       cache: "no-store",
     });
   } catch {

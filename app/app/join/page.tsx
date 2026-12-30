@@ -4,11 +4,11 @@
 // alone (no plan check, no preview lock): an invite can be taken by someone
 // with no plan, or one that has ended.
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { signOut } from "next-auth/react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { api, errorText } from "../_lib/tracker";
+import { ApiError, api, errorText } from "../_lib/tracker";
 import type { OrgRole } from "../_lib/types";
 import { Btn } from "../_components/kit";
 
@@ -19,11 +19,24 @@ export default function JoinPage() {
   const [look, setLook] = useState<Look | null>(null);
   const [err, setErr] = useState(token ? "" : "This link is incomplete. Open it again from the email.");
   const [busy, setBusy] = useState(false);
+  // Something went wrong on our side: the invite itself may be fine.
+  const [hiccup, setHiccup] = useState(false);
 
-  useEffect(() => {
+  const open = useCallback(async () => {
     if (!token) return;
-    api<Look>(`org/join?token=${encodeURIComponent(token)}`).then(setLook).catch((e) => setErr(errorText(e)));
+    for (let tries = 1; ; tries++) {
+      try {
+        setLook(await api<Look>(`org/join?token=${encodeURIComponent(token)}`));
+        return;
+      } catch (e) {
+        const ours = !(e instanceof ApiError) || e.status === 0 || e.status >= 500;
+        if (ours && tries < 3) { await new Promise((r) => setTimeout(r, tries * 1000)); continue; }
+        setHiccup(ours); setErr(errorText(e));
+        return;
+      }
+    }
   }, [token]);
+  useEffect(() => { open(); }, [open]);
 
   async function accept() {
     setBusy(true); setErr("");
@@ -71,10 +84,15 @@ export default function JoinPage() {
             )}
           </>
         ) : (
-          <h1 className="fa-title" style={{ fontSize: 26 }}>{err ? "This invite can't be used" : "Opening your invite…"}</h1>
+          <h1 className="fa-title" style={{ fontSize: 26 }}>{!err ? "Opening your invite…" : hiccup ? "Your invite didn't open" : "This invite can't be used"}</h1>
         )}
         {err && <p className="fa-error" role="alert" style={{ marginTop: 14 }}>{err}</p>}
-        {err && !look && <p style={{ marginTop: 18 }}><Link className="fa-btn" href="/app">Open FinalPing</Link></p>}
+        {err && !look && (
+          <div style={{ display: "flex", gap: 10, flexWrap: "wrap", marginTop: 18 }}>
+            {hiccup && <Btn variant="primary" onClick={() => { setErr(""); setHiccup(false); open(); }}>Try again</Btn>}
+            <Link className="fa-btn" href="/app">Open FinalPing</Link>
+          </div>
+        )}
       </section>
     </div>
   );
