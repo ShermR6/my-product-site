@@ -143,7 +143,7 @@ export async function POST(req: NextRequest) {
     // The plan: one price, monthly or yearly. Any of the old plan names buys it.
     if (isPlanTier(tier)) {
       const billing: Billing = billingIn === "yearly" || String(tier).endsWith("-yearly") ? "yearly" : "monthly";
-      const meta = { tier: PLAN.tier, billing, email: session.user.email };
+      const meta = { tier: PLAN.tier, billing, email: session.user.email, userId: session.user.id ?? "" };
       const existing = await accountBilling(stripe, session.user.email);
       const refusal = await whyNotSell(session.user.email, existing);
       if (refusal) return NextResponse.json({ error: refusal }, { status: 409 });

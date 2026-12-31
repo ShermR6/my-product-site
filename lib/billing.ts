@@ -81,18 +81,23 @@ export async function accountBilling(stripe: Stripe, emailIn: string): Promise<A
 
   // An address can be given up and taken by somebody else, and nobody has to
   // prove one to sign up with it. So a subscription found by its address is
-  // left out when its licence is another account's, and a customer is only
-  // used again when a licence of this account says it is theirs.
+  // left out when it is another account's, and with it everything else that
+  // customer has: one billing page shows all of it. A customer is only used
+  // again when a licence of this account says it is theirs.
   const mine = new Set<string>();
+  const foreign = new Set<string>();
   const customers = await stripe.customers.list({ email, limit: 100 });
   for (const customer of customers.data) {
     const subs = await stripe.subscriptions.list({ customer: customer.id, status: "all", limit: 100 });
-    for (const sub of subs.data) {
-      const license = await licenseForSubscription(stripe, sub.id);
-      if (license?.userId && license.userId !== user?.id) continue;
-      if (license) mine.add(customer.id);
-      found.set(sub.id, sub);
+    const owners = await Promise.all(subs.data.map(async (sub) => ({
+      license: await licenseForSubscription(stripe, sub.id), buyer: sub.metadata?.userId || null,
+    })));
+    if (owners.some(({ license, buyer }) => [license?.userId, buyer].some((id) => id && id !== user?.id))) {
+      foreign.add(customer.id);
+      continue;
     }
+    if (owners.some(({ license }) => license)) mine.add(customer.id);
+    for (const sub of subs.data) found.set(sub.id, sub);
   }
 
   const licenses = await prisma.license.findMany({ where: ownLicenses(email, user?.id ?? null) });
@@ -106,7 +111,7 @@ export async function accountBilling(stripe: Stripe, emailIn: string): Promise<A
     if (!sub) continue;
     found.set(sub.id, sub);
     const owner = idOf(sub.customer);
-    if (owner) mine.add(owner);
+    if (owner && !foreign.has(owner)) mine.add(owner);
   }
 
   const subscriptions = [...found.values()].sort((a, b) => b.created - a.created);
@@ -118,7 +123,8 @@ export async function accountBilling(stripe: Stripe, emailIn: string): Promise<A
     subscriptions,
     live,
     // A running one with no licence yet was paid for moments ago.
-    customerId: idOf(live?.customer) ?? subscriptions.map((s) => idOf(s.customer)).find((c) => c && mine.has(c)) ?? null,
+    customerId: [live, ...subscriptions].map((s) => idOf(s?.customer))
+      .find((c, i) => c && !foreign.has(c) && (mine.has(c) || (i === 0 && live))) ?? null,
     sameEmailCustomerId: customers.data.find((c) => mine.has(c.id))?.id ?? null,
   };
 }

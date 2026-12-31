@@ -39,7 +39,7 @@ export async function POST(req: NextRequest) {
     // The trial runs on whichever billing period they picked; nothing is charged until it ends.
     const body = await req.json().catch(() => ({}));
     const billing: Billing = body?.billing === "yearly" ? "yearly" : "monthly";
-    const meta = { tier: PLAN.tier, billing, email, is_trial: "true" };
+    const meta = { tier: PLAN.tier, billing, email, userId: session.user.id ?? "", is_trial: "true" };
 
     const checkoutSession = await stripe.checkout.sessions.create({
       mode: "subscription",

@@ -271,7 +271,9 @@ async function fulfil(event: Stripe.Event): Promise<NextResponse> {
 
     let license = await prisma.license.findFirst({ where: { stripeSessionId: session.id } });
     if (!license) {
-      const user = await prisma.user.findUnique({ where: { email: buyer } });
+      const buyerId = session.metadata?.userId;
+      const user = (buyerId ? await prisma.user.findUnique({ where: { id: buyerId } }) : null)
+        ?? await prisma.user.findUnique({ where: { email: buyer } });
       const licenseKey = licenseKeyFor(session.id, tier);
       const over = !!sub && hasEnded(sub);
       try {
