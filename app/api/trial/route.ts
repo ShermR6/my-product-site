@@ -28,7 +28,7 @@ export async function POST(req: NextRequest) {
 
     const user = await prisma.user.findUnique({ where: { email }, select: { id: true } });
     const hadTrial = await prisma.license.findFirst({ where: { hadTrial: true, ...ownLicenses(email, user?.id ?? null) } });
-    if (hadTrial || billingNow.subscriptions.some((s) => s.trial_start && s.status !== "incomplete_expired")) {
+    if (hadTrial || billingNow.addressHadTrial || billingNow.subscriptions.some((s) => s.trial_start && s.status !== "incomplete_expired")) {
       return NextResponse.json({ error: "You've already used your free trial. Subscribe to continue." }, { status: 409 });
     }
 

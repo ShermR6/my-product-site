@@ -68,6 +68,8 @@ export type AccountBilling = {
   subscriptions: Stripe.Subscription[];
   /** The one that is running, if any. */
   live: Stripe.Subscription | null;
+  /** Whether a free trial was ever started with this address, by whoever had it then. */
+  addressHadTrial: boolean;
   /** Whose billing page to open. */
   customerId: string | null;
   /** This account's own customer with its current email, to buy with again. */
@@ -86,9 +88,11 @@ export async function accountBilling(stripe: Stripe, emailIn: string): Promise<A
   // again when a licence of this account says it is theirs.
   const mine = new Set<string>();
   const foreign = new Set<string>();
+  let addressHadTrial = false;
   const customers = await stripe.customers.list({ email, limit: 100 });
   for (const customer of customers.data) {
     const subs = await stripe.subscriptions.list({ customer: customer.id, status: "all", limit: 100 });
+    addressHadTrial ||= subs.data.some((s) => s.trial_start && s.status !== "incomplete_expired");
     const owners = await Promise.all(subs.data.map(async (sub) => ({
       license: await licenseForSubscription(stripe, sub.id), buyer: sub.metadata?.userId || null,
     })));
@@ -122,6 +126,7 @@ export async function accountBilling(stripe: Stripe, emailIn: string): Promise<A
   return {
     subscriptions,
     live,
+    addressHadTrial,
     // A running one with no licence yet was paid for moments ago.
     customerId: [live, ...subscriptions].map((s) => idOf(s?.customer))
       .find((c, i) => c && !foreign.has(c) && (mine.has(c) || (i === 0 && live))) ?? null,
