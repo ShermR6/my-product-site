@@ -222,6 +222,8 @@ export type AirportConfig = {
   quiet_hours_enabled: boolean | null;
   quiet_hours_start: string | null;
   quiet_hours_end: string | null;
+  /** Quiet hours are holding alerts back right now. */
+  quiet_now?: boolean;
   /** Landed / Took off at other airports too, named after them. */
   away_field_alerts?: boolean | null;
   /** The other airports those are sent for, e.g. ["KGLE", "52F"]. */

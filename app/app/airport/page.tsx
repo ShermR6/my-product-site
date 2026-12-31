@@ -7,7 +7,8 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Crosshair } from "lucide-react";
 import { useTracker } from "../_lib/store";
 import { api, errorText } from "../_lib/tracker";
-import { airportRings, endHeading, headingGap, planOf } from "../_lib/format";
+import { airportRings, endHeading, headingGap, planOf, ringKey } from "../_lib/format";
+import { alertOff, DEFAULT_RINGS } from "../_lib/steps";
 import type { AirportMatch, Runway, SavedLocation } from "../_lib/types";
 import { Btn, Card, Modal, PageHead, Tail, Toggle } from "../_components/kit";
 import RingEditor from "../_components/RingEditor";
@@ -120,7 +121,7 @@ export default function AirportPage() {
   function pick(a: AirportMatch) {
     setDraft((d) => ({
       code: a.icao, name: a.name, lat: a.lat, lon: a.lon, elev: a.elev, runways: a.runways,
-      rings: d?.rings.length ? d.rings : [10, 5, 2].slice(0, plan.rings ?? 3),
+      rings: d?.rings.length ? d.rings : DEFAULT_RINGS.slice(0, plan.rings ?? DEFAULT_RINGS.length),
       approachOnly: d?.approachOnly ?? false, headings: [],
     }));
     setDirty(true); setChanging(false); setOk(""); setErr("");
@@ -144,8 +145,8 @@ export default function AirportPage() {
           approach_runway_heading: headings.length ? headings[0] : null,
         },
       });
-      setDirty(false);
       await t.reload();
+      setDirty(false);
       setOk("Saved. The tracker is using the new settings now.");
     } catch (e) {
       setErr(errorText(e));
@@ -230,7 +231,8 @@ export default function AirportPage() {
 
   const ends = draft ? runwayEnds(draft.runways) : [];
   const center = useMemo(() => (draft && isFinite(draft.lat) && isFinite(draft.lon) ? { lat: draft.lat, lon: draft.lon } : null), [draft]);
-  const sortedRings = draft ? [...draft.rings].sort((a, b) => b - a) : [];
+  const isOff = (r: number) => alertOff(ringKey(r), t);
+  const sortedRings = draft ? draft.rings.filter((r) => !isOff(r)).sort((a, b) => b - a) : [];
 
   return (
     <div className="fa-page">
@@ -246,7 +248,9 @@ export default function AirportPage() {
       {err && <div className="fa-banner bad" role="alert">{err}</div>}
       {(ok || found) && <div className="fa-banner" role="status">{ok || found}</div>}
 
-      {!draft ? (
+      {!draft && t.hasAirport !== false ? (
+        <Card><p className="fa-note">Loading…</p></Card>
+      ) : !draft ? (
         <Card title="Pick your home airport">
           <p className="fa-note" style={{ marginBottom: 14 }}>FinalPing alerts you when your aircraft approach this airport.</p>
           <AirportSearch onPick={pick} autoFocus />
@@ -266,7 +270,7 @@ export default function AirportPage() {
             </Card>
 
             <Card title="Alert rings" note={plan.rings != null ? `${draft.rings.length} of ${plan.rings}` : undefined}>
-              <RingEditor rings={draft.rings} max={plan.rings} onChange={(rings) => change({ rings })} />
+              <RingEditor rings={draft.rings} max={plan.rings} isOff={isOff} onChange={(rings) => change({ rings })} />
               <p className="fa-note" style={{ marginTop: 12 }}>One alert each time a tracked aircraft crosses a ring inbound. Any aircraft can override these with its own.</p>
             </Card>
 

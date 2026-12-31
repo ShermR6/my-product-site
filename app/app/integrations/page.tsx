@@ -7,6 +7,7 @@ import { useTracker } from "../_lib/store";
 import ChannelIcon from "../_components/ChannelIcon";
 import { api, ApiError, errorText } from "../_lib/tracker";
 import { CHANNELS, channelLabel, clock, dayLabel, parseUtc, planOf } from "../_lib/format";
+import { channelSilent } from "../_lib/steps";
 import type { Integration } from "../_lib/types";
 import { Btn, Field, Modal, PageHead, Toggle } from "../_components/kit";
 
@@ -159,7 +160,7 @@ export default function IntegrationsPage() {
                   <span className="fa-mark"><ChannelIcon type={i.type} /></span>
                   <div style={{ flex: 1, minWidth: 0 }}>
                     <div style={{ fontSize: 15, fontWeight: 600 }}>{channelLabel(i.type)}</div>
-                    <div className="fa-note" style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{i.enabled ? summary(i) || "Connected" : "Paused"}</div>
+                    <div className="fa-note" style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{!i.enabled ? "Paused" : channelSilent(i, t) ? "Every alert is switched off for it" : summary(i) || "Connected"}</div>
                   </div>
                   <Toggle on={i.enabled} label={`${channelLabel(i.type)} alerts`} onChange={(on) => setEnabled(i, on)} />
                 </div>

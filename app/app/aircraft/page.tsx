@@ -9,8 +9,9 @@ import { Plus, Search } from "lucide-react";
 import { useTracker } from "../_lib/store";
 import { api, errorText } from "../_lib/tracker";
 import {
-  airportRings, channelLabel, clock, dayLabel, eventLabel, groupEvents, nm, parseUtc, planOf, ringsFor, stageOf, STAGE_LABEL, whole,
+  airportRings, clock, dayLabel, eventLabel, groupEvents, nm, parseUtc, planOf, ringKey, stageOf, STAGE_LABEL, whole,
 } from "../_lib/format";
+import { alertOff, ringsOn, sendsTo } from "../_lib/steps";
 import type { Aircraft } from "../_lib/types";
 import { Btn, Card, Empty, Field, Modal, PageHead, Tail, Toggle } from "../_components/kit";
 import RingEditor from "../_components/RingEditor";
@@ -72,7 +73,6 @@ export default function AircraftPage() {
   const onFeeder = t.me?.license_tier === "feeder";
   const pausedCount = t.aircraft.filter((a) => a.paused).length;
   const defaultRings = airportRings(t.airport);
-  const sendsTo = t.integrations.filter((i) => i.enabled).map((i) => channelLabel(i.type));
 
   const q = query.trim().toLowerCase();
   const shown = t.aircraft.filter((a) =>
@@ -139,7 +139,8 @@ export default function AircraftPage() {
           {shown.map((a, i) => {
             const paint = paintOf(a.tail_number, paints);
             const lv = t.live.find((x) => x.tail_number === a.tail_number);
-            const rings = ringsFor(a.tail_number, t.aircraft, t.airport);
+            const rings = ringsOn(a.tail_number, t);
+            const channels = sendsTo(a.tail_number, t);
             const stage = lv && !a.paused ? stageOf(lv) : null;
             const hot = stage === "arriving";
             const flying = stage === "departing" || stage === "away";
@@ -188,12 +189,14 @@ export default function AircraftPage() {
                 <div className="fa-kv" style={{ alignItems: "center" }}>
                   <span>Alert rings{custom ? " · custom" : ""}</span>
                   <span style={{ display: "flex", gap: 6, flexWrap: "wrap", justifyContent: "flex-end" }}>
-                    {rings.length ? rings.map((r) => <span key={r} className="fa-chip" style={{ height: 26 }}>{r} nm</span>) : <span className="fa-note">None set</span>}
+                    {rings.length ? rings.map((r) => <span key={r} className="fa-chip" style={{ height: 26 }}>{r} nm</span>) : <span className="fa-note">{custom || defaultRings.length ? "All off" : "None set"}</span>}
                   </span>
                 </div>
                 <div className="fa-kv">
                   <span>Sends to</span>
-                  <span style={{ textAlign: "right" }}>{sendsTo.length ? sendsTo.join(" · ") : <a className="fa-link" href="/app/integrations">Connect a channel</a>}</span>
+                  <span style={{ textAlign: "right" }}>{channels.length ? channels.join(" · ")
+                    : t.integrations.some((i) => i.enabled) ? <Link className="fa-link" href="/app/alerts">Every alert is off</Link>
+                    : <a className="fa-link" href="/app/integrations">Connect a channel</a>}</span>
                 </div>
                 <ClaimRow aircraftId={a.id} />
                 <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: 10, paddingTop: 12, borderTop: "1px solid #1E1E1E" }}>
@@ -230,7 +233,7 @@ export default function AircraftPage() {
 
       {draft && (
         <AircraftModal
-          draft={draft} note={lookupNote} defaultRings={defaultRings} maxRings={plan.rings}
+          draft={draft} note={lookupNote} defaultRings={defaultRings} maxRings={plan.rings} isOff={(r) => alertOff(ringKey(r), t)}
           onClose={() => setDraft(null)}
           onSaved={async () => { setDraft(null); await t.reload(); }}
         />
@@ -249,9 +252,9 @@ function Stat({ label, value, warn }: { label: string; value: string; warn?: boo
 }
 
 function AircraftModal({
-  draft, note, defaultRings, maxRings, onClose, onSaved,
+  draft, note, defaultRings, maxRings, isOff, onClose, onSaved,
 }: {
-  draft: Draft; note: string; defaultRings: number[]; maxRings: number | null; onClose: () => void; onSaved: () => Promise<void>;
+  draft: Draft; note: string; defaultRings: number[]; maxRings: number | null; isOff: (ring: number) => boolean; onClose: () => void; onSaved: () => Promise<void>;
 }) {
   const [d, setD] = useState<Draft>(draft);
   const [msg, setMsg] = useState(note);
@@ -349,12 +352,12 @@ function AircraftModal({
         <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, padding: "12px 0 10px", borderTop: "1px solid var(--border)" }}>
           <div>
             <div style={{ fontSize: 13.5, fontWeight: 600 }}>Its own alert rings</div>
-            <div className="fa-note">Off = use the airport&apos;s rings{defaultRings.length ? ` (${defaultRings.join(", ")} nm)` : ""}.</div>
+            <div className="fa-note">Off = use the airport&apos;s rings{defaultRings.some((r) => !isOff(r)) ? ` (${defaultRings.filter((r) => !isOff(r)).join(", ")} nm)` : ""}.</div>
           </div>
           <Toggle on={d.ownRings} label="Give this aircraft its own alert rings"
             onChange={(on) => setD({ ...d, ownRings: on, rings: d.rings.length ? d.rings : defaultRings })} />
         </div>
-        {d.ownRings && <RingEditor rings={d.rings} max={maxRings} onChange={(rings) => setD({ ...d, rings })} />}
+        {d.ownRings && <RingEditor rings={d.rings} max={maxRings} isOff={isOff} onChange={(rings) => setD({ ...d, rings })} />}
 
         {err && <div className="fa-error" role="alert">{err}</div>}
         <div className="fa-modal-actions" style={{ justifyContent: "space-between" }}>

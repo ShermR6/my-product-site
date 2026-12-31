@@ -1,56 +1,11 @@
 "use client";
 
-// The approach as a row of steps: one per alert ring, then "Landed". Shows
-// which alerts have gone out and which ring comes next.
+// A flight as a row of steps: "Took off", one per alert ring, then "Landed".
+// Shows which alerts have gone out and which comes next. The steps themselves
+// are worked out in _lib/steps.ts.
 
 import { Check } from "lucide-react";
-import { clock, etaMinutes, ringKey } from "../_lib/format";
-import type { LiveAircraft } from "../_lib/types";
-
-export type LadderStep = {
-  key: string;
-  label: string;
-  /** "none": no alert went out, and none is coming. */
-  state: "done" | "next" | "waiting" | "none";
-  note: string;
-};
-
-/** Pure: the steps for one aircraft's approach. `rings` is widest first. */
-export function ladderSteps(rings: number[], sent: Map<string, Date>, a: LiveAircraft | null): LadderStep[] {
-  const steps: LadderStep[] = [];
-  let nextTaken = false;
-  const closing = !!a && !a.on_ground && a.is_approaching;
-
-  for (const r of rings) {
-    const at = sent.get(ringKey(r));
-    if (at) {
-      steps.push({ key: ringKey(r), label: `${r} nm`, state: "done", note: `Sent ${clock(at)}` });
-    } else if (closing && a!.distance_nm < r) {
-      // Already inside it, like a lap of the pattern: it was never crossed on the way in.
-      steps.push({ key: ringKey(r), label: `${r} nm`, state: "none", note: "—" });
-    } else if (closing && !nextTaken) {
-      nextTaken = true;
-      const m = etaMinutes(a!.distance_nm - r, a!.velocity_kts);
-      steps.push({ key: ringKey(r), label: `${r} nm`, state: "next", note: m ? `Next · about ${m} min` : "Next" });
-    } else {
-      steps.push({ key: ringKey(r), label: `${r} nm`, state: "waiting", note: "Waiting" });
-    }
-  }
-
-  const landed = sent.get("landing");
-  const insideAll = steps.length > 0 && steps.every((s) => s.state === "done" || s.state === "none");
-  if (landed) steps.push({ key: "landing", label: "Landed", state: "done", note: `Sent ${clock(landed)}` });
-  else if (closing && insideAll) steps.push({ key: "landing", label: "Landed", state: "next", note: "Next" });
-  else steps.push({ key: "landing", label: "Landed", state: "waiting", note: "Waiting" });
-  return steps;
-}
-
-/** Pure: the step a flight starts with. In the air with no takeoff alert on
- *  record (it left another airport, say) there is nothing left to wait for. */
-export function takeoffStep(sent: Date | null, a: LiveAircraft): LadderStep {
-  if (sent) return { key: "takeoff", label: "Took off", state: "done", note: `Sent ${clock(sent)}` };
-  return { key: "takeoff", label: "Took off", ...(a.on_ground ? { state: "waiting", note: "Waiting" } : { state: "none", note: "—" }) };
-}
+import type { LadderStep } from "../_lib/steps";
 
 export default function ApproachLadder({ steps, vertical }: { steps: LadderStep[]; vertical?: boolean }) {
   if (vertical) {
@@ -72,7 +27,7 @@ export default function ApproachLadder({ steps, vertical }: { steps: LadderStep[
   }
 
   return (
-    <div className="fa-ladder">
+    <div className={`fa-ladder${steps.length > 5 ? " many" : ""}`}>
       {steps.map((s, i) => (
         <LadderPiece key={s.key} step={s} prev={steps[i - 1]} first={i === 0} />
       ))}

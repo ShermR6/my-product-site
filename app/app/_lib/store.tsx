@@ -9,7 +9,7 @@ import { api, ApiError, setPreview } from "./tracker";
 import { recordFixes } from "./trails";
 import { syncAccountPaints } from "./paint";
 import { parseUtc } from "./format";
-import type { Aircraft, AirportConfig, GroundStatus, Integration, LiveAircraft, Me, NotificationLog, OrgClaim } from "./types";
+import type { Aircraft, AirportConfig, GroundStatus, Integration, LiveAircraft, Me, NotificationLog, OrgClaim, Routing } from "./types";
 
 const LIVE_MS = 10_000;   // positions and ground station status
 // While the account's own receiver is hearing one of its aircraft (it sends a
@@ -36,6 +36,8 @@ type TrackerState = {
   /** false when the account doesn't have the Ground Station add-on. */
   groundEnabled: boolean | null;
   integrations: Integration[];
+  /** Which alerts are switched off in which channels. null until it is loaded. */
+  routing: Routing | null;
   /** The latest 200 notifications, newest first. */
   recent: NotificationLog[];
   /** Open claims on the aircraft, and how many people share the account (claiming needs two). */
@@ -81,6 +83,7 @@ export function TrackerProvider({ children }: { children: React.ReactNode }) {
   const [ground, setGround] = useState<GroundStatus | null>(null);
   const [groundEnabled, setGroundEnabled] = useState<boolean | null>(null);
   const [integrations, setIntegrations] = useState<Integration[]>([]);
+  const [routing, setRouting] = useState<Routing | null>(null);
   const [recent, setRecent] = useState<NotificationLog[]>([]);
   const [claims, setClaims] = useState<OrgClaim[]>([]);
   const [people, setPeople] = useState(1);
@@ -89,7 +92,9 @@ export function TrackerProvider({ children }: { children: React.ReactNode }) {
   const [blocked, setBlocked] = useState<TrackerState["blocked"]>(null);
   const [updatedAt, setUpdatedAt] = useState<Date | null>(null);
   const [now, setNow] = useState(0);
-  const busy = useRef(false);
+  // The refresh going on now, and whether another was asked for meanwhile.
+  const running = useRef<Promise<void> | null>(null);
+  const again = useRef(false);
   // No plan: the app is a read-only preview. Nothing is being tracked, so
   // there is no live data to poll either.
   const noPlan = useRef(false);
@@ -134,38 +139,48 @@ export function TrackerProvider({ children }: { children: React.ReactNode }) {
     if (cl.ok) { setClaims(cl.value.claims); setPeople(cl.value.people); }
   }, []);
 
-  const reload = useCallback(async () => {
-    if (busy.current) return;
-    busy.current = true;
-    try {
-      const [u, ac, ap, ints, rec] = await Promise.all([
-        get<Me>("user/me"),
-        get<Aircraft[]>("aircraft"),
-        get<AirportConfig>("airport/config"),
-        get<Integration[]>("integrations"),
-        get<NotificationLog[]>("notifications/recent?limit=200"),
-      ]);
-      if (!u.ok && gate(u.status)) return;
-      if (u.ok) {
-        const free = u.value.license_tier === "free";
-        setMe(u.value);
-        noPlan.current = free;
-        readOnly.current = u.value.org_role === "member";
-        setPreview(free);
-        if (free) { setLive([]); setGround(null); setGroundEnabled(false); }
-      }
-      if (ac.ok) { setAircraft(ac.value); syncAccountPaints(ac.value, !noPlan.current && !readOnly.current); }
-      if (ap.ok) { setAirport(ap.value); setHasAirport(true); }
-      else if (ap.status === 404) { setAirport(null); setHasAirport(false); }
-      if (ints.ok) setIntegrations(ints.value);
-      if (rec.ok) setRecent(rec.value);
-      await loadLive();
-      if (u.ok) setLoaded(true);
-      else setOffline(true);
-    } finally {
-      busy.current = false;
+  const loadAll = useCallback(async () => {
+    const [u, ac, ap, ints, rec, rt] = await Promise.all([
+      get<Me>("user/me"),
+      get<Aircraft[]>("aircraft"),
+      get<AirportConfig>("airport/config"),
+      get<Integration[]>("integrations"),
+      get<NotificationLog[]>("notifications/recent?limit=200"),
+      get<{ routing: Routing | null }>("settings/routing"),
+    ]);
+    if (!u.ok && gate(u.status)) return;
+    if (u.ok) {
+      const free = u.value.license_tier === "free";
+      setMe(u.value);
+      noPlan.current = free;
+      readOnly.current = u.value.org_role === "member";
+      setPreview(free);
+      if (free) { setLive([]); setGround(null); setGroundEnabled(false); }
     }
+    if (ac.ok) { setAircraft(ac.value); syncAccountPaints(ac.value, !noPlan.current && !readOnly.current); }
+    if (ap.ok) { setAirport(ap.value); setHasAirport(true); }
+    else if (ap.status === 404) { setAirport(null); setHasAirport(false); }
+    if (ints.ok) setIntegrations(ints.value);
+    if (rec.ok) setRecent(rec.value);
+    if (rt.ok) setRouting(rt.value.routing ?? {});
+    await loadLive();
+    if (u.ok) setLoaded(true);
+    else setOffline(true);
   }, [gate, loadLive]);
+
+  /** Read everything again. Asked for during a refresh (somebody just saved), it
+   *  runs once more after it: that one may have read the settings before the save. */
+  const reload = useCallback(() => {
+    if (running.current) { again.current = true; return running.current; }
+    running.current = (async () => {
+      try {
+        do { again.current = false; await loadAll(); } while (again.current);
+      } finally {
+        running.current = null;
+      }
+    })();
+    return running.current;
+  }, [loadAll]);
 
   useEffect(() => {
     reload();
@@ -178,8 +193,8 @@ export function TrackerProvider({ children }: { children: React.ReactNode }) {
       if (!stopped) fast = setTimeout(tick, hearing.current ? RECEIVER_LIVE_MS : LIVE_MS);
     };
     fast = setTimeout(tick, LIVE_MS);
-    const slow = setInterval(() => { if (!document.hidden) reload(); }, SLOW_MS);
-    const onShow = () => { if (!document.hidden) reload(); };
+    const slow = setInterval(() => { if (!document.hidden && !running.current) reload(); }, SLOW_MS);
+    const onShow = () => { if (!document.hidden && !running.current) reload(); };
     document.addEventListener("visibilitychange", onShow);
     return () => {
       stopped = true;
@@ -190,8 +205,8 @@ export function TrackerProvider({ children }: { children: React.ReactNode }) {
   }, [reload, loadLive]);
 
   const value = useMemo<TrackerState>(
-    () => ({ me, aircraft, live, airport, hasAirport, ground, groundEnabled, integrations, recent, claims, people, loaded, offline, blocked, updatedAt, now, reload, reloadClaims }),
-    [me, aircraft, live, airport, hasAirport, ground, groundEnabled, integrations, recent, claims, people, loaded, offline, blocked, updatedAt, now, reload, reloadClaims]
+    () => ({ me, aircraft, live, airport, hasAirport, ground, groundEnabled, integrations, routing, recent, claims, people, loaded, offline, blocked, updatedAt, now, reload, reloadClaims }),
+    [me, aircraft, live, airport, hasAirport, ground, groundEnabled, integrations, routing, recent, claims, people, loaded, offline, blocked, updatedAt, now, reload, reloadClaims]
   );
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;

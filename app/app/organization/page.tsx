@@ -6,12 +6,13 @@
 // (orgs.py); this page only leaves out what it would refuse.
 
 import "./org.css";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { Copy, Pencil, UserPlus } from "lucide-react";
 import { useTracker } from "../_lib/store";
 import { api, errorText } from "../_lib/tracker";
-import { airportRings, eventLabel, ringKey } from "../_lib/format";
+import { eventLabel } from "../_lib/format";
+import { alertOff, accountAlerts } from "../_lib/steps";
 import type { MyAlerts, Org, OrgInvite, OrgMember, OrgRole, SentInvite } from "../_lib/types";
 import { Btn, Card, Empty, Field, Modal, PageHead, Toggle } from "../_components/kit";
 import Activity from "./Activity";
@@ -381,11 +382,10 @@ function OwnAlerts({ onSaved }: { onSaved: () => Promise<void> }) {
     api<MyAlerts>("org/my-alerts").then((p) => { setSaved(p); setDraft(p); }).catch((e) => setNote({ ok: false, text: errorText(e) }));
   }, []);
 
-  // Every event that can happen: the airport's rings, any aircraft's own, and landing and takeoff.
-  const events = useMemo(() => {
-    const rings = new Set([...airportRings(t.airport), ...t.aircraft.flatMap((a) => (a.alert_distances ?? []).map(Number))].filter((n) => n > 0));
-    return [...[...rings].sort((a, b) => b - a).map(ringKey), "landing", "takeoff"];
-  }, [t.airport, t.aircraft]);
+  // Every alert there is. One switched off on the Alerts page reaches nobody, so it is no choice here.
+  const all = accountAlerts(t);
+  const events = all.filter((x) => !alertOff(x, t));
+  const offForAll = all.filter((x) => alertOff(x, t)).map((x) => eventLabel(x).replace("Crossed ", ""));
 
   if (!draft || !saved) return <Card title="My alerts">{note ? <p className="fa-error" role="alert">{note.text}</p> : <p className="fa-note">Loading…</p>}</Card>;
 
@@ -479,6 +479,7 @@ function OwnAlerts({ onSaved }: { onSaved: () => Promise<void> }) {
             <button key={x} className="fa-chip selectable" aria-pressed={!draft.off_types.includes(x)} onClick={() => set({ off_types: toggled(draft.off_types, x) })}>{eventLabel(x).replace("Crossed ", "")}</button>
           ))}
         </div>
+        {offForAll.length > 0 && <p className="fa-note" style={{ marginTop: 10 }}>Off for everyone on the Alerts page: {offForAll.join(", ")}.</p>}
       </div>
 
       <div className="fa-own">

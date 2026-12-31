@@ -13,7 +13,8 @@ import { useEffect, useState } from "react";
 import { Bell, ChevronDown, CreditCard, Home, LogOut, Map as MapIcon, MoreHorizontal, Plane, Globe, Users } from "lucide-react";
 import { TrackerProvider, useTracker } from "../_lib/store";
 import { api, PAYWALL_EVENT } from "../_lib/tracker";
-import { clockSeconds, etaText, arrivingOf, nm, planOf, recentAlertsFor, ringsFor, ringKey, stageOf, STAGE_LABEL } from "../_lib/format";
+import { clockSeconds, etaText, arrivingOf, nm, planOf, stageOf, STAGE_LABEL } from "../_lib/format";
+import { flightSteps, ringCount } from "../_lib/steps";
 import { Logo, Btn, Tail } from "./kit";
 import { PLAN as OFFER, usd } from "@/lib/plan";
 import type { Org } from "../_lib/types";
@@ -425,11 +426,9 @@ function LiveStrip() {
   const a = arriving[0];
   if (!a) return null;
 
-  const rings = ringsFor(a.tail_number, t.aircraft, t.airport);
   const stage = stageOf(a);
   const type = t.aircraft.find((x) => x.tail_number === a.tail_number)?.aircraft_type;
-  const sent = recentAlertsFor(a.tail_number, t.recent, a);
-  const sentCount = rings.filter((r) => sent.has(ringKey(r))).length;
+  const { done, left } = ringCount(flightSteps(a, t.recent, t));
 
   return (
     <div className="fa-strip" role="status">
@@ -440,7 +439,7 @@ function LiveStrip() {
       <span>ETA {etaText(a.distance_nm, a.velocity_kts)}</span>
       {arriving.length > 1 && <span>+{arriving.length - 1} more arriving</span>}
       <span className="fa-strip-spacer" />
-      {rings.length > 0 && <span className="fa-hide-phone">{sentCount} of {rings.length} ring alerts sent</span>}
+      {done + left > 0 && <span className="fa-hide-phone">{done} of {done + left} ring alerts sent</span>}
       <span className="mono fa-hide-phone" style={{ color: "var(--faint)" }}>Updated {clockSeconds(t.updatedAt)}</span>
     </div>
   );

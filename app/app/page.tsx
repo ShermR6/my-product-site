@@ -8,11 +8,12 @@ import { useMemo, useState } from "react";
 import { Box, Crosshair, Maximize2 } from "lucide-react";
 import { useTracker } from "./_lib/store";
 import {
-  ago, airportRings, channelLabel, clock, etaMinutes, eventLabel, groupEvents, arrivingOf, isLost, nm, parseUtc, planOf,
-  recentAlertsFor, ringsFor, runwayFor, stageOf, STAGE_LABEL, whole,
+  ago, channelLabel, clock, etaMinutes, eventLabel, groupEvents, arrivingOf, isLost, nm, parseUtc, planOf,
+  runwayFor, stageOf, STAGE_LABEL, whole,
 } from "./_lib/format";
+import { alertOff, flightSteps, quietNote, ringCount, ringsOn } from "./_lib/steps";
 import { Card, PageHead, Tail } from "./_components/kit";
-import ApproachLadder, { ladderSteps } from "./_components/ApproachLadder";
+import ApproachLadder from "./_components/ApproachLadder";
 import Plane3D from "./_components/Plane3D";
 import { paintOf, usePaints } from "./_lib/paint";
 import { mapPlanes } from "./_lib/mapPlanes";
@@ -44,15 +45,14 @@ export default function DashboardPage() {
   // The headline.
   let title = "All quiet.";
   let sub = "";
-  const leadRings = lead ? ringsFor(lead.tail_number, t.aircraft, t.airport) : airportRings(t.airport);
-  const leadSent = lead ? recentAlertsFor(lead.tail_number, t.recent, lead) : new Map<string, Date>();
-  const steps = ladderSteps(leadRings, leadSent, lead);
+  const steps = flightSteps(lead, t.recent, t);
+  const quiet = quietNote(t.airport);
   const leadRunway = lead ? runwayFor(lead, t.airport?.runway_info) : null;
 
   // The map follows whichever aircraft was clicked, or else the one closest in.
   const focus = (picked ? t.live.find((a) => a.tail_number === picked) : null) ?? lead;
-  const focusRings = focus ? ringsFor(focus.tail_number, t.aircraft, t.airport) : airportRings(t.airport);
-  const focusSteps = focus === lead ? steps : ladderSteps(focusRings, recentAlertsFor(focus!.tail_number, t.recent, focus), focus);
+  const focusRings = ringsOn(focus?.tail_number ?? null, t);
+  const focusSteps = focus === lead ? steps : flightSteps(focus, t.recent, t);
   const focusStage = focus ? stageOf(focus) : null;
   const focusHot = focusStage === "arriving";
   const focusAge = focus ? Math.max(0, (t.now - (parseUtc(focus.last_seen)?.getTime() ?? t.now)) / 1000) : null;
@@ -74,12 +74,12 @@ export default function DashboardPage() {
   } else if (lead) {
     title = `${lead.tail_number} is ${lead.distance_nm.toFixed(1)} nm out.`;
     const m = etaMinutes(lead.distance_nm, lead.velocity_kts);
-    const done = steps.filter((s) => s.key !== "landing" && s.state === "done").length;
-    const left = steps.filter((s) => s.key !== "landing" && (s.state === "next" || s.state === "waiting")).length;
+    const { done, left } = ringCount(steps);
     sub = [
       m ? `About ${plural(m, "minute")} away${leadRunway ? `, lined up for runway ${leadRunway}` : ""}.` : leadRunway ? `Arriving, lined up for runway ${leadRunway}.` : "Arriving.",
       done + left > 0 ? `${plural(done, "ring alert")} sent, ${left} to go.` : "",
       arriving.length > 1 ? `${plural(arriving.length - 1, "more aircraft", "more aircraft")} arriving.` : "",
+      quiet,
     ].filter(Boolean).join(" ");
   } else if (airborne.length === 1) {
     title = `${airborne[0].tail_number} is airborne.`;
@@ -92,7 +92,10 @@ export default function DashboardPage() {
     sub = `Last heard ${nm(lost[0].distance_nm)} from ${t.airport?.airport_code ?? "the airport"}, ${ago((t.now - (parseUtc(lost[0].last_seen)?.getTime() ?? t.now)) / 1000)}.`;
   } else {
     title = place ? `All quiet at ${t.airport?.airport_code ?? place}.` : "All quiet.";
-    sub = `Watching ${plural(t.aircraft.length, "aircraft", "aircraft")}. You'll get an alert as soon as one heads in.`;
+    const moves = [alertOff("takeoff", t) ? "" : "takes off", alertOff("landing", t) ? "" : "lands"].filter(Boolean).join(" or ");
+    sub = `Watching ${plural(t.aircraft.length, "aircraft", "aircraft")}. ${quiet
+      || (t.aircraft.some((a) => ringsOn(a.tail_number, t).length) ? "You'll get an alert as soon as one heads in."
+        : moves ? `You'll get an alert when one ${moves}.` : "Every alert is switched off.")}`;
   }
 
   // Today.
@@ -168,9 +171,11 @@ export default function DashboardPage() {
               </Link>
             </div>
           </div>
-          {t.hasAirport && focusRings.length > 0 && (
+          {t.hasAirport && (
             <div className="fa-ladder-wrap">
-              <ApproachLadder steps={focusSteps} />
+              {focusSteps.length > 0
+                ? <ApproachLadder steps={focusSteps} />
+                : <span className="fa-note">Every alert is switched off. <Link className="fa-link" href="/app/alerts">Alerts</Link></span>}
             </div>
           )}
         </div>

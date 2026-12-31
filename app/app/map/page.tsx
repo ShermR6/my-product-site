@@ -13,12 +13,13 @@ import { Box, Crosshair, LocateFixed, Pause, Play, X } from "lucide-react";
 import { useTracker } from "../_lib/store";
 import { api } from "../_lib/tracker";
 import {
-  ago, airportRings, channelLabel, clock, clockSeconds, dayLabel, etaText, eventLabel, nm, offsetNm, parseUtc, recentAlertsFor, ringsFor, runwayFor, stageOf, STAGE_LABEL, takeoffFor, whole,
+  ago, clock, clockSeconds, dayLabel, etaText, eventLabel, nm, offsetNm, parseUtc, runwayFor, stageOf, STAGE_LABEL, whole,
 } from "../_lib/format";
+import { flightSteps, quietNote, ringsOn, sendsTo } from "../_lib/steps";
 import type { FlightTrail, GroundRange, RecordedFlight, RecordedFlightDetail } from "../_lib/types";
 import { fixAt, gapsOf, REPLAY_GAP_S, REPLAY_SPEEDS, useReplayClock } from "../_lib/replay";
 import { Tail } from "../_components/kit";
-import ApproachLadder, { ladderSteps, takeoffStep } from "../_components/ApproachLadder";
+import ApproachLadder from "../_components/ApproachLadder";
 import type { MapCoverage, MapFlight, MapPlane } from "../_components/MapGL";
 import Plane3D from "../_components/Plane3D";
 import { ClaimRow, claimable } from "../_components/Claim";
@@ -135,7 +136,9 @@ export default function LiveMapPage() {
   const lon = Number(t.airport?.longitude);
   const center = useMemo(() => (t.airport && isFinite(lat) && isFinite(lon) ? { lat, lon } : null), [t.airport, lat, lon]);
 
-  const rings = airportRings(t.airport);
+  // The picked aircraft's own rings, if it has any. The view keeps to the airport's.
+  const airportNm = ringsOn(null, t);
+  const rings = selected ? ringsOn(selected, t) : airportNm;
   const planes = mapPlanes(t.live, t.aircraft, t.airport, paints);
   const landing = t.airport?.approach_corridor_enabled
     ? (t.airport.approach_runway_headings?.length ? t.airport.approach_runway_headings : t.airport.approach_runway_heading != null ? [t.airport.approach_runway_heading] : []).map(Number)
@@ -148,11 +151,14 @@ export default function LiveMapPage() {
 
   const sel = t.live.find((a) => a.tail_number === selected) ?? null;
   const selInfo = t.aircraft.find((a) => a.tail_number === selected);
-  const selRings = selected ? ringsFor(selected, t.aircraft, t.airport) : [];
+  const selSteps = sel ? flightSteps(sel, t.recent, t) : [];
   const selStage = sel ? stageOf(sel) : null;
   const selHot = selStage === "arriving";
   const selRunway = sel && selHot ? runwayFor(sel, t.airport?.runway_info) : null;
-  const sendsTo = t.integrations.filter((i) => i.enabled).map((i) => channelLabel(i.type));
+  const channels = sendsTo(selected, t);
+  const sending = quietNote(t.airport).replace(/\.$/, "")
+    || (channels.length ? `Sending to ${channels.join(", ")}`
+      : t.integrations.some((i) => i.enabled) ? "Every alert is switched off" : "No channel connected, so no shared alerts are going out");
   const selAge = sel ? Math.max(0, (t.now - (parseUtc(sel.last_seen)?.getTime() ?? t.now)) / 1000) : null;
   const trail = loaded && loaded.tail === selected && loaded.points.length > 1 ? loaded : null;
   const flight: MapFlight | null = useMemo(
@@ -200,7 +206,7 @@ export default function LiveMapPage() {
   return (
     <div className="fa-map-full">
       <MapGL
-        center={center} code={t.airport?.airport_code} rings={rings} planes={replay ? replayPlanes : planes}
+        center={center} code={t.airport?.airport_code} rings={rings} fitNm={airportNm[0]} planes={replay ? replayPlanes : planes}
         selected={replay ? replay.tail : selected} onSelect={replay ? () => {} : setSelected}
         flight={replay ? replayFlight : flight} snappy={!!replay}
         showRings={showRings} coverage={coverage} fitSeq={fitSeq} tilt={tilt}
@@ -305,18 +311,15 @@ export default function LiveMapPage() {
                 <Mini label="Speed" value={whole(sel.velocity_kts, "kt")} />
                 <Mini label="Altitude MSL" value={whole(sel.altitude_ft_msl, "ft")} />
               </div>
-              {selRings.length > 0 && (
+              {selSteps.length > 0 && (
                 <div style={{ borderTop: "1px solid #232323", marginTop: 10, paddingTop: 10 }}>
                   <div className="fa-eyebrow" style={{ marginBottom: 6 }}>Alerts this flight</div>
-                  <ApproachLadder vertical steps={[
-                    takeoffStep(takeoffFor(t.recent, sel), sel),
-                    ...ladderSteps(selRings, recentAlertsFor(selected, t.recent, sel), sel),
-                  ]} />
+                  <ApproachLadder vertical steps={selSteps} />
                 </div>
               )}
               {flightSince && <div className="fa-note" style={{ marginTop: 10 }}>Flight path on the map since {clock(flightSince)}</div>}
               <div className="fa-note" style={{ marginTop: flightSince ? 4 : 10 }}>
-                {sendsTo.length ? `Sending to ${sendsTo.join(", ")}` : "No channel connected, so no alerts are going out."}
+                {sending}
                 {" · "}
                 {sel.on_ground && sel.latitude == null
                   ? `Last heard ${ago(selAge)} close to the airport and low, so it is shown as landed`
