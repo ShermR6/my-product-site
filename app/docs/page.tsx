@@ -101,7 +101,7 @@ const sections: Section[] = [
       },
       {
         q: "What are quiet hours?",
-        a: "A time window each day, in the airport's local time, when no alerts are sent (for example 23:00 to 06:00). Set it on the Alerts page. It can be switched off without losing the times.",
+        a: "A time window each day when no alerts are sent (for example 23:00 to 06:00). Set it on the Alerts page, in your own local time. Someone in another time zone sees the same window in theirs. It can be switched off without losing the times.",
       },
       {
         q: "How do I set up a Discord webhook?",

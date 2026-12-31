@@ -8,6 +8,7 @@ import { useTracker } from "../_lib/store";
 import { api, errorText } from "../_lib/tracker";
 import { Plus, X } from "lucide-react";
 import { airportRings, channelLabel, planOf, ringKey } from "../_lib/format";
+import { deviceZone, quietChange, quietNote, quietView, quietWhose, type QuietView } from "../_lib/quietHours";
 import type { AlertSetting, Routing } from "../_lib/types";
 import { Btn, Card, PageHead, Toggle } from "../_components/kit";
 import ChannelIcon from "../_components/ChannelIcon";
@@ -76,9 +77,10 @@ export default function AlertsPage() {
   // ── routing ──
   const [routing, setRouting] = useState<Routing | null>(null);
   const [routingDirty, setRoutingDirty] = useState(false);
-  // ── quiet hours ──
-  const [quiet, setQuiet] = useState<{ on: boolean; start: string; end: string } | null>(null);
+  // ── quiet hours, in the viewer's own time ──
+  const [quiet, setQuiet] = useState<QuietView | null>(null);
   const [quietDirty, setQuietDirty] = useState(false);
+  const [quietTimes, setQuietTimes] = useState(false);   // the start or end was changed, not just the switch
   // ── landings and takeoffs at other airports ──
   const [away, setAway] = useState<boolean | null>(null);
   const [awayAirports, setAwayAirports] = useState<string[]>([]);
@@ -104,7 +106,7 @@ export default function AlertsPage() {
 
   useEffect(() => {
     if (quietDirty || !t.airport) return;
-    setQuiet({ on: !!t.airport.quiet_hours_enabled, start: t.airport.quiet_hours_start || "23:00", end: t.airport.quiet_hours_end || "06:00" });
+    setQuiet(quietView(t.airport, deviceZone(), Date.now()));
   }, [t.airport, quietDirty]);
 
   useEffect(() => {
@@ -168,8 +170,8 @@ export default function AlertsPage() {
         setRoutingDirty(false);
       }
       if (quietDirty && quiet) {
-        await api("airport/config", { method: "POST", body: { quiet_hours_enabled: quiet.on, quiet_hours_start: quiet.start, quiet_hours_end: quiet.end } });
-        setQuietDirty(false);
+        await api("airport/config", { method: "POST", body: quietChange(quiet, quietTimes) });
+        setQuietDirty(false); setQuietTimes(false);
         await t.reload();
       }
       if (awayDirty && away !== null) {
@@ -238,6 +240,7 @@ export default function AlertsPage() {
   }
 
   const dirty = routingDirty || quietDirty || ringsDirty || awayDirty;
+  const quietLine = quiet && t.airport ? quietNote(quiet, t.airport, quietTimes) : "";
   const cols = t.integrations;
   const ringsFull = plan.rings != null && rings.length >= plan.rings;
 
@@ -407,7 +410,7 @@ export default function AlertsPage() {
       </div>
 
       <div className="fa-grid fa-cols-2" style={{ alignItems: "start" }}>
-        <Card title="Quiet hours" note="In the airport's local time">
+        <Card title="Quiet hours" note={quiet ? quietWhose(quiet, deviceZone()) : undefined}>
           {!quiet ? (
             <p className="fa-note">{t.hasAirport === false ? "Pick your airport first." : "Loading…"}</p>
           ) : (
@@ -419,12 +422,14 @@ export default function AlertsPage() {
               <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap", opacity: quiet.on ? 1 : 0.5 }}>
                 <span className="fa-note">No alerts between</span>
                 <input type="time" className="fa-input mono" style={{ width: 150 }} aria-label="Quiet hours start" value={quiet.start} disabled={!quiet.on}
-                  onChange={(e) => { setQuiet({ ...quiet, start: e.target.value || quiet.start }); setQuietDirty(true); setOk(""); }} />
+                  onChange={(e) => { setQuiet({ ...quiet, start: e.target.value || quiet.start }); setQuietDirty(true); setQuietTimes(true); setOk(""); }} />
                 <span className="fa-note">and</span>
                 <input type="time" className="fa-input mono" style={{ width: 150 }} aria-label="Quiet hours end" value={quiet.end} disabled={!quiet.on}
-                  onChange={(e) => { setQuiet({ ...quiet, end: e.target.value || quiet.end }); setQuietDirty(true); setOk(""); }} />
+                  onChange={(e) => { setQuiet({ ...quiet, end: e.target.value || quiet.end }); setQuietDirty(true); setQuietTimes(true); setOk(""); }} />
               </div>
               <QuietBar on={quiet.on} start={quiet.start} end={quiet.end} />
+              {quietLine && <p className="fa-note" style={{ marginTop: 12 }}>{quietLine}</p>}
+              {quiet.on && quiet.start === quiet.end && <p className="fa-note" role="status" style={{ marginTop: 12 }}>The start and end are the same, so no alerts are held.</p>}
             </>
           )}
         </Card>

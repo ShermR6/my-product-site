@@ -222,6 +222,10 @@ export type AirportConfig = {
   quiet_hours_enabled: boolean | null;
   quiet_hours_start: string | null;
   quiet_hours_end: string | null;
+  /** The zone those two are written in, like "America/Chicago". Missing from an older tracker. */
+  quiet_hours_timezone?: string | null;
+  /** The zone at the airport. */
+  airport_timezone?: string | null;
   /** Landed / Took off at other airports too, named after them. */
   away_field_alerts?: boolean | null;
   /** The other airports those are sent for, e.g. ["KGLE", "52F"]. */
