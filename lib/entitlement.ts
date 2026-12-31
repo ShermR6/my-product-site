@@ -81,7 +81,9 @@ export async function getEntitlement(
         {
           OR: [
             ...(userId ? [{ userId }] : []),
-            { purchaseEmail: normalized },
+            // Bought before there was an account. One that has an account is that
+            // account's alone, even if somebody else signs up with the address.
+            { purchaseEmail: normalized, ...(userId ? { userId: null } : {}) },
           ],
         },
         scope,

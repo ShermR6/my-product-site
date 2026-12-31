@@ -70,7 +70,7 @@ export type AccountBilling = {
   live: Stripe.Subscription | null;
   /** Whose billing page to open. */
   customerId: string | null;
-  /** An existing customer with the account's current email, to buy with again. */
+  /** This account's own customer with its current email, to buy with again. */
   sameEmailCustomerId: string | null;
 };
 
@@ -79,10 +79,20 @@ export async function accountBilling(stripe: Stripe, emailIn: string): Promise<A
   const user = await prisma.user.findUnique({ where: { email }, select: { id: true } });
   const found = new Map<string, Stripe.Subscription>();
 
+  // An address can be given up and taken by somebody else, and nobody has to
+  // prove one to sign up with it. So a subscription found by its address is
+  // left out when its licence is another account's, and a customer is only
+  // used again when a licence of this account says it is theirs.
+  const mine = new Set<string>();
   const customers = await stripe.customers.list({ email, limit: 100 });
   for (const customer of customers.data) {
     const subs = await stripe.subscriptions.list({ customer: customer.id, status: "all", limit: 100 });
-    for (const sub of subs.data) found.set(sub.id, sub);
+    for (const sub of subs.data) {
+      const license = await licenseForSubscription(stripe, sub.id);
+      if (license?.userId && license.userId !== user?.id) continue;
+      if (license) mine.add(customer.id);
+      found.set(sub.id, sub);
+    }
   }
 
   const licenses = await prisma.license.findMany({ where: ownLicenses(email, user?.id ?? null) });
@@ -93,7 +103,10 @@ export async function accountBilling(stripe: Stripe, emailIn: string): Promise<A
     }
     if (!id || found.has(id)) continue;
     const sub = await orMissing(stripe.subscriptions.retrieve(id));
-    if (sub) found.set(sub.id, sub);
+    if (!sub) continue;
+    found.set(sub.id, sub);
+    const owner = idOf(sub.customer);
+    if (owner) mine.add(owner);
   }
 
   const subscriptions = [...found.values()].sort((a, b) => b.created - a.created);
@@ -104,8 +117,9 @@ export async function accountBilling(stripe: Stripe, emailIn: string): Promise<A
   return {
     subscriptions,
     live,
-    customerId: idOf((live ?? subscriptions[0])?.customer) ?? customers.data[0]?.id ?? null,
-    sameEmailCustomerId: customers.data[0]?.id ?? null,
+    // A running one with no licence yet was paid for moments ago.
+    customerId: idOf(live?.customer) ?? subscriptions.map((s) => idOf(s.customer)).find((c) => c && mine.has(c)) ?? null,
+    sameEmailCustomerId: customers.data.find((c) => mine.has(c.id))?.id ?? null,
   };
 }
 
