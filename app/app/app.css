@@ -172,6 +172,28 @@ textarea.fa-input { height: auto; min-height: 96px; padding: 12px 14px; line-hei
 .fa-ladder-line { flex: 1; height: 2px; min-width: 12px; background: var(--border-strong); }
 .fa-ladder-line.done { background: var(--text); }
 .fa-ladder-line.active { background: linear-gradient(90deg, var(--accent) 0%, var(--accent) 35%, var(--border-strong) 35%); }
+/* The steps by the room they have: side by side, then stacked, and in rows of
+   four on a phone when there are more than five. */
+.fa-ladder-wrap { container-type: inline-size; }
+@container (max-width: 760px) {
+  .fa-ladder { gap: 4px; align-items: flex-start; }
+  .fa-ladder-step { flex: 1 1 0; min-width: 0; flex-direction: column; text-align: center; gap: 5px; }
+  .fa-ladder-line { flex: 0 0 10px; min-width: 0; margin-top: 10px; }
+}
+@container (max-width: 420px) {
+  .fa-ladder { gap: 2px; }
+  .fa-ladder-line { flex-basis: 6px; }
+}
+@container (max-width: 1240px) {
+  .fa-ladder.many { gap: 4px; align-items: flex-start; }
+  .many .fa-ladder-step { flex: 1 1 0; min-width: 56px; flex-direction: column; text-align: center; gap: 5px; }
+  .many .fa-ladder-line { flex: 0 1 10px; min-width: 4px; margin-top: 10px; }
+}
+@container (max-width: 560px) {
+  .fa-ladder.many { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px 6px; }
+  .many .fa-ladder-step { min-width: 0; }
+  .many .fa-ladder-line { display: none; }
+}
 .fa-ladder-mark { width: 22px; height: 22px; border-radius: 50%; border: 2px solid #3A3A3A; display: inline-flex; align-items: center; justify-content: center; flex: none; }
 .fa-ladder-mark.done { background: var(--text); border-color: var(--text); color: var(--cta-text); }
 .fa-ladder-mark.next { border-color: var(--accent); }
@@ -342,9 +364,6 @@ b .fa-token, strong .fa-token, .fa-token:has(b, strong) { font-weight: 700; bord
   .fa-card { padding: 16px; }
   .fa-mapcard { min-height: 280px; }
   .fa-main:has(> .fa-map-full) { padding-bottom: calc(66px + env(safe-area-inset-bottom)); }
-  .fa-ladder { gap: 4px; align-items: flex-start; }
-  .fa-ladder-step { flex: 1 1 0; min-width: 0; flex-direction: column; text-align: center; gap: 5px; }
-  .fa-ladder-line { flex: 0 0 10px; min-width: 0; margin-top: 10px; }
   .fa-mapcard.stack .fa-mapcard-art { min-height: 300px; }
   .fa-ladder-wrap { padding: 12px 8px; }
   .fa-tabs {

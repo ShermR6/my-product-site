@@ -9,13 +9,15 @@ export const RING_MIN = 1;
 export const RING_MAX = 100;
 
 export default function RingEditor({
-  rings, onChange, max, disabled,
+  rings, onChange, max, disabled, isOff,
 }: {
   rings: number[];
   onChange: (next: number[]) => void;
   /** Most rings the plan allows; null = no limit. */
   max: number | null;
   disabled?: boolean;
+  /** Whether a ring's alert is switched off on the Alerts page. */
+  isOff?: (ring: number) => boolean;
 }) {
   const [draft, setDraft] = useState("");
   const [adding, setAdding] = useState(false);
@@ -38,8 +40,8 @@ export default function RingEditor({
     <div>
       <div style={{ display: "flex", flexWrap: "wrap", gap: 8, alignItems: "center" }}>
         {sorted.map((r) => (
-          <span key={r} className="fa-chip">
-            {r} nm
+          <span key={r} className="fa-chip" title={isOff?.(r) ? "Switched off on the Alerts page" : undefined}>
+            {r} nm{isOff?.(r) && <span style={{ color: "var(--faint)" }}>off</span>}
             {!disabled && (
               <button type="button" aria-label={`Remove the ${r} nm ring`} onClick={() => onChange(rings.filter((x) => x !== r))}>
                 <X size={13} aria-hidden="true" />

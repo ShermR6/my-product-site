@@ -9,6 +9,7 @@ import { api, errorText } from "../_lib/tracker";
 import { Plus, X } from "lucide-react";
 import { airportRings, channelLabel, planOf, ringKey } from "../_lib/format";
 import { deviceZone, quietChange, quietNote, quietView, quietWhose, type QuietView } from "../_lib/quietHours";
+import { alertOff, ownOnlyRings, ringsOn } from "../_lib/steps";
 import type { AlertSetting, Routing } from "../_lib/types";
 import { Btn, Card, PageHead, Toggle } from "../_components/kit";
 import ChannelIcon from "../_components/ChannelIcon";
@@ -69,14 +70,21 @@ export default function AlertsPage() {
       label: `Crosses ${r} nm`,
       hint: !savedRings.includes(r) ? "New. Starts when you save" : i === 0 ? hints[0] : i === rings.length - 1 ? hints[2] : hints[1],
     }));
+    // Rings only some aircraft have are switched on and off here too.
+    for (const { ring, tails } of ownOnlyRings(rings, t.aircraft)) {
+      const at = rows.findIndex((x) => parseFloat(x.type) < ring);
+      rows.splice(at < 0 ? rows.length : at, 0, { type: ringKey(ring), label: `Crosses ${ring} nm`, hint: `Only ${tails.join(", ")}` });
+    }
     rows.push({ type: "landing", label: "Landed", hint: "Wheels down at your airport" });
     rows.push({ type: "takeoff", label: "Took off", hint: "Departed your airport" });
     return rows;
-  }, [rings, savedRings]);
+  }, [rings, savedRings, t.aircraft]);
 
   // ── routing ──
-  const [routing, setRouting] = useState<Routing | null>(null);
-  const [routingDirty, setRoutingDirty] = useState(false);
+  // What is saved, until the person changes a switch.
+  const [routingDraft, setRoutingDraft] = useState<Routing | null>(null);
+  const routing = routingDraft ?? t.routing;
+  const routingDirty = routingDraft !== null;
   // ── quiet hours, in the viewer's own time ──
   const [quiet, setQuiet] = useState<QuietView | null>(null);
   const [quietDirty, setQuietDirty] = useState(false);
@@ -99,7 +107,6 @@ export default function AlertsPage() {
 
   useEffect(() => {
     let live = true;
-    api<{ routing: Routing }>("settings/routing").then((r) => { if (live) setRouting(r.routing ?? {}); }).catch(() => { if (live) setRouting({}); });
     api<AlertSetting[]>("settings/alerts").then((s) => { if (live) setSettings(s); }).catch(() => { if (live) setSettings([]); });
     return () => { live = false; };
   }, []);
@@ -125,14 +132,14 @@ export default function AlertsPage() {
   const isOn = (type: string, id: string) => !(routing?.[type] ?? []).includes(id);
 
   function toggle(type: string, id: string, on: boolean) {
-    setRouting((r) => {
-      const next: Routing = { ...(r ?? {}) };
+    setRoutingDraft((r) => {
+      const next: Routing = { ...(r ?? t.routing ?? {}) };
       const off = new Set(next[type] ?? []);
       if (on) off.delete(id); else off.add(id);
       if (off.size) next[type] = [...off]; else delete next[type];
       return next;
     });
-    setRoutingDirty(true); setOk(""); setErr("");
+    setOk(""); setErr("");
   }
 
   function changeRings(next: number[]) {
@@ -145,6 +152,12 @@ export default function AlertsPage() {
     const n = Number(newRing);
     if (!newRing.trim() || !Number.isInteger(n) || n < RING_MIN || n > RING_MAX) { setAddErr(`Enter a whole number from ${RING_MIN} to ${RING_MAX}.`); return; }
     if (rings.includes(n)) { setAddErr(`There is already a ${n} nm alert.`); return; }
+    // A new ring starts on in every channel, whatever an old one like it had.
+    if (routing?.[ringKey(n)] && !events.some((ev) => ev.type === ringKey(n))) {
+      const rest = { ...routing };
+      delete rest[ringKey(n)];
+      setRoutingDraft(rest);
+    }
     changeRings([...rings, n]);
     setNewRing(""); setAddErr(""); setAdding(false);
   }
@@ -161,27 +174,26 @@ export default function AlertsPage() {
       // Rings first: saving them drops the routing of any ring that was removed.
       if (ringsDirty) {
         await api("airport/config", { method: "POST", body: { alert_distances_nm: rings } });
-        await t.reload();
-        setRingDraft(null);
       }
       if (routingDirty && routing) {
-        const r = await api<{ routing: Routing }>("settings/routing", { method: "PUT", body: { routing } });
-        setRouting(r.routing ?? {});
-        setRoutingDirty(false);
+        const inUse = new Set(events.map((ev) => ev.type));
+        const kept = Object.fromEntries(Object.entries(routing).filter(([type]) => !type.endsWith("nm") || inUse.has(type)));
+        await api("settings/routing", { method: "PUT", body: { routing: kept } });
       }
       if (quietDirty && quiet) {
         await api("airport/config", { method: "POST", body: quietChange(quiet, quietTimes) });
-        setQuietDirty(false); setQuietTimes(false);
-        await t.reload();
       }
       if (awayDirty && away !== null) {
         await api("airport/config", { method: "POST", body: { away_field_alerts: away, away_airports: awayAirports } });
-        setAwayDirty(false);
-        await t.reload();
       }
+      // The rest of the app first, then let go of the changes, so nothing here
+      // jumps back to the old settings in between.
+      await t.reload();
+      setRingDraft(null); setRoutingDraft(null); setQuietDirty(false); setQuietTimes(false); setAwayDirty(false);
       setOk("Saved.");
     } catch (e) {
       setErr(errorText(e));
+      void t.reload();   // part of it may be saved
     } finally {
       setBusy(false);
     }
@@ -300,12 +312,13 @@ export default function AlertsPage() {
               </thead>
               <tbody>
                 {events.map((ev) => {
-                  const silent = routing !== null && cols.length > 0 && cols.filter((c) => c.enabled).every((c) => !isOn(ev.type, c.id));
+                  const off = alertOff(ev.type, { ...t, routing });
+                  const paused = cols.length > 0 && !cols.some((c) => c.enabled);
                   return (
                     <tr key={ev.type}>
                       <td style={{ height: 58 }}>
                         <div style={{ fontWeight: 600 }}>{ev.label}</div>
-                        <div className="fa-note" style={silent ? { color: "var(--warn)" } : undefined}>{silent ? "Not sent anywhere" : ev.hint}</div>
+                        <div className="fa-note" style={off || paused ? { color: "var(--warn)" } : undefined}>{off ? "Off. Nobody gets it" : paused ? "Every channel is paused" : ev.hint}</div>
                       </td>
                       {cols.map((c) => (
                         <td key={c.id} style={{ textAlign: "center" }}>
@@ -332,7 +345,7 @@ export default function AlertsPage() {
           <div className="fa-note" style={{ padding: "12px 22px 16px", borderTop: "1px solid #1E1E1E" }}>
             {cols.length === 0
               ? <>These have nowhere to go yet. <Link className="fa-link" href="/app/integrations">Connect a channel</Link></>
-              : <>Landed and Took off are always listed; switch them off where you do not want them.</>}
+              : <>Switched off in every channel, an alert is off for everyone, on their own phone and email too, and leaves the rest of the app. It stays listed here to switch back on.</>}
           </div>
         )}
         {t.hasAirport !== false && away !== null && (
@@ -381,7 +394,7 @@ export default function AlertsPage() {
           <div style={{ padding: "12px 22px 16px", borderTop: "1px solid #1E1E1E", display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, flexWrap: "wrap" }}>
             <div className="fa-note" style={{ minWidth: 0, flex: "1 1 280px" }}>
               {confirmReset ? (
-                <>Remove the own rings of {customRings.map((a) => a.tail_number).join(", ")}? {customRings.length === 1 ? "It" : "They"} will alert at {savedRings.join(", ")} nm like the rest.</>
+                <>Remove the own rings of {customRings.map((a) => a.tail_number).join(", ")}? {customRings.length === 1 ? "It" : "They"} will use {ringsOn(null, t).length ? <>{ringsOn(null, t).join(", ")} nm</> : "the airport's rings"} like the rest.</>
               ) : (
                 <>
                   {customRings.length === 1 ? "1 aircraft has" : `${customRings.length} aircraft have`} {customRings.length === 1 ? "its" : "their"} own rings and {customRings.length === 1 ? "doesn't" : "don't"} use these:{" "}

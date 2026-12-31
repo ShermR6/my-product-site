@@ -61,6 +61,8 @@ type Props = {
   followInsetBottom?: number;
   showRings?: boolean;
   coverage?: MapCoverage | null;
+  /** The distance the view is fitted to. Left out: the widest ring. */
+  fitNm?: number;
   /** Bump to re-fit the view to the rings. */
   fitSeq?: number;
   /** false = a still picture: no dragging, no zoom buttons. */
@@ -240,7 +242,7 @@ type Stage = {
 const FOLLOW_EASE_MS = 700;      // how long the camera takes to get onto the aircraft
 
 export default function MapGL({
-  center, code, rings, planes = [], selected, onSelect, showRings = true, coverage, fitSeq = 0, interactive = true, embedded = false, tilt = false,
+  center, code, rings, fitNm, planes = [], selected, onSelect, showRings = true, coverage, fitSeq = 0, interactive = true, embedded = false, tilt = false,
   runways, approach, flight, follow = false, onFollowEnd, followInsetBottom = 0, snappy = false,
 }: Props) {
   const el = useRef<HTMLDivElement>(null);
@@ -780,12 +782,13 @@ export default function MapGL({
   }, [ready, lat, lon, runwaysKey, ringsKey]);
 
   // Fit the view to the widest ring.
+  const widestNm = fitNm ?? Math.max(...(ringsKey ? ringsKey.split(",").map(Number) : [10]), 2);
   useEffect(() => {
     const S = stage.current;
     if (!S || !ready || lat == null || lon == null) return;
-    const widest = Math.max(...(ringsKey ? ringsKey.split(",").map(Number) : [10]), 2) * 1.12;
+    const widest = widestNm * 1.12;
     S.map.fitBounds([destination(lat, lon, 225, widest * Math.SQRT2), destination(lat, lon, 45, widest * Math.SQRT2)], { animate: false });
-  }, [ready, lat, lon, ringsKey, fitSeq]);
+  }, [ready, lat, lon, widestNm, fitSeq]);
 
   // Tilt for the 3D view.
   useEffect(() => {

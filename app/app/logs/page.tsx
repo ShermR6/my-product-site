@@ -11,7 +11,8 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { CircleAlert, Check, CheckCheck, Download, PlaneLanding, PlaneTakeoff, Target, Users, X } from "lucide-react";
 import { useTracker } from "../_lib/store";
 import { api, errorText } from "../_lib/tracker";
-import { airportRings, CHANNELS, channelLabel, clock, dayLabel, eventLabel, parseUtc, ringKey } from "../_lib/format";
+import { CHANNELS, channelLabel, clock, dayLabel, eventLabel, parseUtc } from "../_lib/format";
+import { alertOff, accountAlerts } from "../_lib/steps";
 import type { LogsPage, NotificationLog } from "../_lib/types";
 import { Btn, Empty, PageHead, Tail } from "../_components/kit";
 import ChannelIcon from "../_components/ChannelIcon";
@@ -202,7 +203,7 @@ export default function LogsPageView() {
   const [pages, setPages] = useState(1);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
-  const [stats, setStats] = useState<{ today: number; this_week: number; total: number } | null>(null);
+  const [stats, setStats] = useState<{ today: number; this_week: number; total: number; types?: string[] } | null>(null);
   const [exporting, setExporting] = useState(false);
   const paints = usePaints();
   const [view, setViewState] = useState<"flight" | "all">("flight");
@@ -241,16 +242,19 @@ export default function LogsPageView() {
   useEffect(() => { load(1, filters, false); }, [filters, load]);
   useEffect(() => {
     let live = true;
-    api<{ today: number; this_week: number; total: number }>("notifications/stats").then((s) => { if (live) setStats(s); }).catch(() => {});
+    api<{ today: number; this_week: number; total: number; types?: string[] }>("notifications/stats").then((s) => { if (live) setStats(s); }).catch(() => {});
     return () => { live = false; };
   }, []);
 
-  // Choices for the filters: what is tracked now, plus anything in the recent history.
+  // Choices for the filters: what is tracked now, plus anything in the history.
+  // An alert switched off since can still be picked if one was ever sent. An
+  // older backend does not say which were, so then every one is listed.
   const tails = useMemo(() => [...new Set([...t.aircraft.map((a) => a.tail_number), ...t.recent.map((n) => n.aircraft_tail)])].sort(), [t.aircraft, t.recent]);
-  const eventTypes = useMemo(
-    () => [...new Set([...airportRings(t.airport).map(ringKey), "landing", "takeoff", ...t.recent.map((n) => n.alert_type)])],
-    [t.airport, t.recent]
-  );
+  const allTypes = accountAlerts(t);
+  const eventTypes = [...new Set([
+    ...(stats && !stats.types ? allTypes : allTypes.filter((x) => !alertOff(x, t))),
+    ...(stats?.types ?? []), ...t.recent.map((n) => n.alert_type), ...(rows ?? []).map((n) => n.alert_type),
+  ])];
   const channelTypes = useMemo(
     () => [...new Set([...t.integrations.map((i) => i.type), ...t.recent.map((n) => n.integration_type)])].filter((c) => c in CHANNELS),
     [t.integrations, t.recent]
