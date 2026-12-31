@@ -12,23 +12,23 @@ import type { AlertSetting, Routing } from "../_lib/types";
 import { Btn, Card, PageHead, Toggle } from "../_components/kit";
 import ChannelIcon from "../_components/ChannelIcon";
 import AirportSearch from "../_components/AirportSearch";
-import MessageEditor, { MESSAGE_FIELD_KEYS } from "../_components/MessageEditor";
+import MessageEditor, { EMERGENCY_FIELD_KEYS, EMERGENCY_FIELDS, MESSAGE_FIELD_KEYS } from "../_components/MessageEditor";
 import { RING_MAX, RING_MIN } from "../_components/RingEditor";
 
 type EventRow = { type: string; label: string; hint: string; ring?: number };
-
-const KNOWN = MESSAGE_FIELD_KEYS;
 
 /** The wording the tracker uses when no custom message is saved. Keep in step with tracker.get_default_template. */
 function defaultTemplate(type: string): string {
   if (type === "landing") return "✅ **{tail_number}** has landed at **{airport}** – {runway}";
   if (type === "takeoff") return "🛫 **{tail_number}** – takeoff from **{airport}**\nAlt {altitude}ft MSL, {speed}kts";
+  if (type === "emergency") return "**{tail_number}** is squawking {code} ({meaning}).\n{where}";
   return `**{tail_number}** – **${type}** from **{airport}**\nETA ~{eta}min, Alt {altitude}ft MSL, {speed}kts`;
 }
 
-function unknownVariables(template: string): string[] {
+function unknownVariables(template: string, type: string): string[] {
+  const known = type === "emergency" ? EMERGENCY_FIELD_KEYS : MESSAGE_FIELD_KEYS;
   const bad: string[] = [];
-  for (const m of template.matchAll(/\{([^{}]*)\}/g)) if (!KNOWN.has(m[1])) bad.push(`{${m[1]}}`);
+  for (const m of template.matchAll(/\{([^{}]*)\}/g)) if (!known.has(m[1])) bad.push(`{${m[1]}}`);
   const stripped = template.replace(/\{[^{}]*\}/g, "");
   if (/[{}]/.test(stripped)) bad.push("a stray { or }");
   return [...new Set(bad)];
@@ -70,6 +70,7 @@ export default function AlertsPage() {
     }));
     rows.push({ type: "landing", label: "Landed", hint: "Wheels down at your airport" });
     rows.push({ type: "takeoff", label: "Took off", hint: "Departed your airport" });
+    rows.push({ type: "emergency", label: "Emergency squawk", hint: "7500, 7600 or 7700, wherever it is. Also sent in quiet hours" });
     return rows;
   }, [rings, savedRings]);
 
@@ -185,8 +186,8 @@ export default function AlertsPage() {
     }
   }
 
-  const problems = unknownVariables(text);
-  const editable = /^(\d+nm|landing|takeoff)$/.test(editType);
+  const problems = unknownVariables(text, editType);
+  const editable = /^(\d+nm|landing|takeoff|emergency)$/.test(editType);
 
   async function saveMessage(template: string) {
     setMsgNote(null);
@@ -211,6 +212,10 @@ export default function AlertsPage() {
     altitude: "1400", eta: "3", speed: "92",
     time: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", hour12: false }),
     airport: t.airport?.airport_code ?? "KDTO", runway: "Runway 18",
+    ...(editType === "emergency" && {
+      code: "7700", meaning: "general emergency", altitude: "3400", distance: "12.0",
+      where: `12 nm NW of ${t.airport?.airport_code || "your airport"} at 3,400 ft.`,
+    }),
   };
 
   // ── aircraft with their own rings, which these rings don't reach ──
@@ -329,7 +334,7 @@ export default function AlertsPage() {
           <div className="fa-note" style={{ padding: "12px 22px 16px", borderTop: "1px solid #1E1E1E" }}>
             {cols.length === 0
               ? <>These have nowhere to go yet. <Link className="fa-link" href="/app/integrations">Connect a channel</Link></>
-              : <>Landed and Took off are always listed; switch them off where you do not want them.</>}
+              : <>Landed, Took off and Emergency squawk are always listed; switch them off where you do not want them.</>}
           </div>
         )}
         {t.hasAirport !== false && away !== null && (
@@ -413,7 +418,7 @@ export default function AlertsPage() {
           ) : (
             <>
               <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, marginBottom: 14 }}>
-                <span style={{ fontSize: 13.5 }}>Hold all alerts overnight</span>
+                <span style={{ fontSize: 13.5 }}>Hold alerts overnight</span>
                 <Toggle on={quiet.on} label="Quiet hours" onChange={(on) => { setQuiet({ ...quiet, on }); setQuietDirty(true); setOk(""); }} />
               </div>
               <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap", opacity: quiet.on ? 1 : 0.5 }}>
@@ -425,6 +430,7 @@ export default function AlertsPage() {
                   onChange={(e) => { setQuiet({ ...quiet, end: e.target.value || quiet.end }); setQuietDirty(true); setOk(""); }} />
               </div>
               <QuietBar on={quiet.on} start={quiet.start} end={quiet.end} />
+              <p className="fa-note" style={{ marginTop: 12 }}>An emergency squawk is still sent.</p>
             </>
           )}
         </Card>
@@ -441,7 +447,7 @@ export default function AlertsPage() {
           ) : (
             <>
               <div style={{ marginTop: 12 }}>
-                <MessageEditor label="Message wording" value={text} onChange={(next) => { setText(next); setTextDirty(true); setMsgNote(null); }} />
+                <MessageEditor label="Message wording" fields={editType === "emergency" ? EMERGENCY_FIELDS : undefined} value={text} onChange={(next) => { setText(next); setTextDirty(true); setMsgNote(null); }} />
               </div>
               {text.length > 500 && <div className="fa-error" role="alert">That is {text.length - 500} characters too long.</div>}
               {problems.length > 0 && (

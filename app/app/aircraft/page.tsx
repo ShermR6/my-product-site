@@ -15,6 +15,7 @@ import type { Aircraft } from "../_lib/types";
 import { Btn, Card, Empty, Field, Modal, PageHead, Tail, Toggle } from "../_components/kit";
 import RingEditor from "../_components/RingEditor";
 import Plane3D from "../_components/Plane3D";
+import Squawk from "../_components/Squawk";
 import { ClaimRow } from "../_components/Claim";
 import PaintSwatches from "../_components/PaintSwatches";
 import { paintOf, setPaint, usePaints } from "../_lib/paint";
@@ -168,6 +169,8 @@ export default function AircraftPage() {
                     {a.paused ? "Paused" : stage ? STAGE_LABEL[stage] : "Not in view"}
                   </span>
                 </div>
+
+                {!a.paused && <Squawk a={lv} />}
 
                 <div className="fa-grid fa-cols-3 fa-keep-cols" style={{ gap: 10, margin: "16px 0 14px" }}>
                   {lv && !lv.on_ground ? (

@@ -159,6 +159,10 @@ export type LiveAircraft = {
   latitude: number | null;
   longitude: number | null;
   source: string | null;
+  /** The transponder code last heard, "1200". */
+  squawk?: string | null;
+  /** "7500", "7600" or "7700" while it squawks one. */
+  emergency?: string | null;
 };
 
 /** One aircraft's flight so far, as the backend recorded it. */

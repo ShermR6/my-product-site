@@ -259,7 +259,7 @@ function Duty({ org, reload }: { org: Org; reload: () => Promise<void> }) {
             <span style={{ fontSize: 14, fontWeight: 600, display: "block" }}>Only people on duty get their own alerts</span>
             <span className="fa-note">
               {org.duty_only
-                ? "On duty means in their scheduled hours, or switched on here. When nobody is, only the shared channels get alerts."
+                ? "On duty means in their scheduled hours, or switched on here. When nobody is, only the shared channels get alerts. An emergency squawk still goes to everyone."
                 : "Off: everyone's own alerts arrive whether they're working or not. Switch on to follow the schedule."}
             </span>
           </span>
@@ -381,10 +381,10 @@ function OwnAlerts({ onSaved }: { onSaved: () => Promise<void> }) {
     api<MyAlerts>("org/my-alerts").then((p) => { setSaved(p); setDraft(p); }).catch((e) => setNote({ ok: false, text: errorText(e) }));
   }, []);
 
-  // Every event that can happen: the airport's rings, any aircraft's own, and landing and takeoff.
+  // Every event that can happen: the airport's rings, any aircraft's own, landing and takeoff, and an emergency squawk.
   const events = useMemo(() => {
     const rings = new Set([...airportRings(t.airport), ...t.aircraft.flatMap((a) => (a.alert_distances ?? []).map(Number))].filter((n) => n > 0));
-    return [...[...rings].sort((a, b) => b - a).map(ringKey), "landing", "takeoff"];
+    return [...[...rings].sort((a, b) => b - a).map(ringKey), "landing", "takeoff", "emergency"];
   }, [t.airport, t.aircraft]);
 
   if (!draft || !saved) return <Card title="My alerts">{note ? <p className="fa-error" role="alert">{note.text}</p> : <p className="fa-note">Loading…</p>}</Card>;
