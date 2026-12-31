@@ -2,23 +2,30 @@ import { Text, Hr } from "@react-email/components";
 import * as React from "react";
 import { EmailLayout, styles } from "./layout";
 
-// Sent when a plan or trial starts. FinalPing runs in the browser now, so
+// Sent when a plan or trial starts (trialEnd is set for a trial). FinalPing runs in the browser now, so
 // there is no key to type anywhere: the key is shown only as a reference.
 export function LicenseKey({
   email = "",
   licenseKey = "",
-  tierLabel = "Personal",
+  tierLabel = "Organization",
+  trialEnd,
+  price,
 }: {
   email?: string;
   licenseKey?: string;
   tierLabel?: string;
+  trialEnd?: string;
+  price?: string;
 }) {
   return (
-    <EmailLayout preview={`Your FinalPing ${tierLabel} plan is active. Sign in to start tracking.`}>
+    <EmailLayout preview={trialEnd ? `Your FinalPing trial runs until ${trialEnd}. Sign in to start tracking.` : `Your FinalPing ${tierLabel} plan is active. Sign in to start tracking.`}>
 
-      <Text style={styles.h1}>Your {tierLabel} plan is active</Text>
+      <Text style={styles.h1}>{trialEnd ? "Your free trial has started" : `Your ${tierLabel} plan is active`}</Text>
       <Text style={styles.p}>
-        Thanks for your purchase! FinalPing runs in your browser, so there is nothing to install and no key to enter.
+        {trialEnd
+          ? `Nothing is charged until ${trialEnd}. Then the plan continues${price ? ` at ${price}` : ""}, unless you cancel before that date. `
+          : "Thanks for your purchase! "}
+        FinalPing runs in your browser, so there is nothing to install and no key to enter.
       </Text>
 
       <div style={{ ...styles.card, marginTop: 0 }}>
@@ -46,7 +53,7 @@ export function LicenseKey({
       <Hr style={styles.divider} />
       <Text style={styles.muted}>
         Manage billing or cancel any time at{" "}
-        <a href="https://finalpingapp.com/dashboard" style={{ color: "#71717a" }}>finalpingapp.com/dashboard</a>
+        <a href="https://finalpingapp.com/dashboard?tab=billing" style={{ color: "#71717a" }}>finalpingapp.com/dashboard</a>
         <br />
         Check your spam folder and add noreply@finalpingapp.com to your contacts for future emails.
       </Text>

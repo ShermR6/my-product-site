@@ -3,7 +3,7 @@ import * as React from "react";
 import { EmailLayout, styles } from "./layout";
 
 export function SubscriptionRenewed({
-  tierLabel = "Starter",
+  tierLabel = "Organization",
   expiryFormatted = "",
 }: {
   tierLabel?: string;
@@ -15,11 +15,11 @@ export function SubscriptionRenewed({
       <Text style={styles.h1}>Subscription renewed ✓</Text>
       <Text style={styles.p}>
         Your <strong style={{ color: "#fafafa" }}>{tierLabel}</strong> subscription has been renewed successfully.
-        No action needed — FinalPing will continue tracking your aircraft automatically.
+        There is nothing to do: tracking and alerts keep running.
       </Text>
 
       <div style={styles.card}>
-        <span style={styles.label}>Access extended through</span>
+        <span style={styles.label}>Paid until</span>
         <Text style={{ fontSize: 18, fontWeight: 800, color: "#f5b400", margin: 0 }}>{expiryFormatted}</Text>
       </div>
 

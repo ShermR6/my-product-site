@@ -29,7 +29,7 @@ npx prisma studio # DB browser
 - `GET /api/auth/google/desktop-start` — initiates Google OAuth for desktop (`?scheme=` param)
 - `GET /api/auth/google/desktop-callback` — exchanges code, redirects to desktop-complete
 - `POST /api/internal/desktop-verify` — validates short-lived desktop OAuth tokens (called by backends)
-- `POST /api/webhooks/stripe` — Stripe events → license provisioning
+- `POST /api/webhook` — Stripe events → license provisioning
 
 ## Pending Work
 - `STRIPE_PRICE_GROUND_STATION_KIT_STUBBY` ($220), `STRIPE_PRICE_GROUND_STATION_KIT_STUBBY_BUILT` ($245), `STRIPE_PRICE_PRO_STICK_PLUS` ($60), `STRIPE_PRICE_STAND_ANTENNA` ($15), `STRIPE_PRICE_STUBBY_ANTENNA_SOLO` ($30) — Stripe products not yet created + env vars not yet on Vercel

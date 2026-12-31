@@ -3,6 +3,7 @@ import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { INTERNAL_SECRET } from "@/lib/internalSecret";
+import { cancelAllBilling, ownLicenses } from "@/lib/billing";
 import Stripe from "stripe";
 
 const stripe = new Stripe(process.env.STRIPE_SECRET_KEY!, { apiVersion: "2026-01-28.clover" });
@@ -21,14 +22,9 @@ export async function DELETE(req: NextRequest) {
     const user = await prisma.user.findUnique({ where: { email } });
     if (!user) return NextResponse.json({ error: "User not found" }, { status: 404 });
 
-    // Cancel active Stripe subscriptions
-    const customers = await stripe.customers.list({ email, limit: 5 });
-    for (const customer of customers.data) {
-      const subscriptions = await stripe.subscriptions.list({ customer: customer.id, status: "active", limit: 10 });
-      for (const sub of subscriptions.data) {
-        await stripe.subscriptions.cancel(sub.id);
-      }
-    }
+    // Billing stops first. If that fails, the account stays: nobody may be
+    // charged for an account they can no longer sign in to.
+    await cancelAllBilling(stripe, email);
 
     // Delete all backend data (aircraft, logs, integrations, etc.)
     const backendRes = await fetch(`${BACKEND_URL}/api/internal/user`, {
@@ -46,7 +42,7 @@ export async function DELETE(req: NextRequest) {
     }
 
     // Delete all Prisma-side licenses before deleting the user
-    await prisma.license.deleteMany({ where: { userId: user.id } });
+    await prisma.license.deleteMany({ where: ownLicenses(email, user.id) });
 
     // Delete web dashboard user — cascades sessions and accounts
     await prisma.user.delete({ where: { email } });

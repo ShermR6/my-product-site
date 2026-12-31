@@ -21,6 +21,13 @@ function isHardware(tier: string): boolean {
   return HARDWARE_PREFIXES.some((p) => tier.startsWith(p));
 }
 
+/**
+ * A plan keeps working this long after the date it is paid to. Stripe charges
+ * a renewal about an hour after that date, and a card may need a second try.
+ * The backend allows the same (LICENSE_GRACE_PERIOD in plans.py).
+ */
+export const LICENSE_GRACE_MS = 48 * 60 * 60 * 1000;
+
 export type Entitlement = {
   tier: string;
   status: string;
@@ -50,8 +57,8 @@ function ownerFallback(email: string, product?: string | null): Entitlement {
 /**
  * The live plan for an account, scoped to the product that is asking.
  *
- * "inactive" counts as entitled: it means paid but never activated on a
- * desktop, and desktop activation is the step the entitlement model removes.
+ * "inactive" counts as entitled: it is what a paid licence was called until it
+ * was activated on a desktop, which is no longer a step.
  * "pending" (pre-payment), "revoked" and "expired" do not.
  */
 export async function getEntitlement(
@@ -85,7 +92,7 @@ export async function getEntitlement(
 
   const now = Date.now();
   const live = candidates.find(
-    (l) => !isHardware(l.tier) && (!l.expiresAt || l.expiresAt.getTime() > now)
+    (l) => !isHardware(l.tier) && (!l.expiresAt || l.expiresAt.getTime() + LICENSE_GRACE_MS > now)
   );
 
   if (!live) return ownerFallback(normalized, product);

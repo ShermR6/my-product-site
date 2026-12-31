@@ -5,6 +5,7 @@ import Stripe from "stripe";
 import { prisma } from "@/lib/prisma";
 import { PLAN, type Billing } from "@/lib/plan";
 import { planLineItem } from "@/lib/planCheckout";
+import { accountBilling, ownLicenses, whyNotSell } from "@/lib/billing";
 
 const stripe = new Stripe(process.env.STRIPE_SECRET_KEY!, {
   apiVersion: "2026-01-28.clover",
@@ -19,18 +20,16 @@ export async function POST(req: NextRequest) {
 
     const email = session.user.email.toLowerCase().trim();
 
-    // Block if the account has ever had a trial or currently has an active plan
-    const existing = await prisma.license.findFirst({
-      where: {
-        purchaseEmail: email,
-        OR: [{ hadTrial: true }, { status: "active" }],
-      },
-    });
-    if (existing) {
-      const msg = existing.status === "active"
-        ? "Your account already has an active plan. Visit your dashboard to manage it."
-        : "You've already used your free trial. Subscribe to continue.";
-      return NextResponse.json({ error: msg }, { status: 409 });
+    // One trial per account, and none on top of a plan that is running. Stripe
+    // remembers a trial even when the account was deleted and made again.
+    const billingNow = await accountBilling(stripe, email);
+    const refusal = await whyNotSell(email, billingNow);
+    if (refusal) return NextResponse.json({ error: refusal }, { status: 409 });
+
+    const user = await prisma.user.findUnique({ where: { email }, select: { id: true } });
+    const hadTrial = await prisma.license.findFirst({ where: { hadTrial: true, ...ownLicenses(email, user?.id ?? null) } });
+    if (hadTrial || billingNow.subscriptions.some((s) => s.trial_start && s.status !== "incomplete_expired")) {
+      return NextResponse.json({ error: "You've already used your free trial. Subscribe to continue." }, { status: 409 });
     }
 
     if (!process.env.STRIPE_PRICE_STARTER) {
@@ -48,7 +47,7 @@ export async function POST(req: NextRequest) {
       subscription_data: { trial_period_days: PLAN.trialDays, metadata: meta },
       success_url: `${process.env.NEXTAUTH_URL}/dashboard?tab=licenses&success=1&product=starter-trial`,
       cancel_url: `${process.env.NEXTAUTH_URL}/pricing`,
-      customer_email: email,
+      ...(billingNow.sameEmailCustomerId ? { customer: billingNow.sameEmailCustomerId } : { customer_email: email }),
       metadata: meta,
       allow_promotion_codes: true,
     });

@@ -3,7 +3,7 @@ import * as React from "react";
 import { EmailLayout, styles } from "./layout";
 
 export function SubscriptionCancelled({
-  tierLabel = "Starter",
+  tierLabel = "Organization",
   expiredFormatted = "",
 }: {
   tierLabel?: string;
@@ -16,7 +16,7 @@ export function SubscriptionCancelled({
       <Text style={styles.p}>
         Your <strong style={{ color: "#fafafa" }}>{tierLabel}</strong> subscription ended on{" "}
         <strong style={{ color: "#fafafa" }}>{expiredFormatted}</strong>.
-        Aircraft tracking and alerts have been paused.
+        Tracking and alerts have stopped, and you won&apos;t be charged again. Your aircraft and settings are kept.
       </Text>
 
       <Text style={{ ...styles.p, marginTop: -8 }}>
