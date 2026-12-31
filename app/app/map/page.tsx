@@ -16,7 +16,7 @@ import {
   ago, airportRings, channelLabel, clock, clockSeconds, dayLabel, etaText, eventLabel, nm, offsetNm, parseUtc, recentAlertsFor, ringsFor, runwayFor, stageOf, STAGE_LABEL, takeoffFor, whole,
 } from "../_lib/format";
 import type { FlightTrail, GroundRange, RecordedFlight, RecordedFlightDetail } from "../_lib/types";
-import { fixAt, gapsOf, REPLAY_GAP_S, REPLAY_SPEEDS, useReplayClock } from "../_lib/replay";
+import { altitudeAsSent, fixAt, gapsOf, REPLAY_SPEEDS, useReplayClock } from "../_lib/replay";
 import { Tail } from "../_components/kit";
 import ApproachLadder, { ladderSteps, takeoffStep } from "../_components/ApproachLadder";
 import type { MapCoverage, MapFlight, MapPlane } from "../_components/MapGL";
@@ -169,7 +169,7 @@ export default function LiveMapPage() {
     tail: replay.tail, lat: rFix.lat, lon: rFix.lon, heading: rFix.heading, live: false, dim: rFix.ground,
     type: t.aircraft.find((a) => a.tail_number === replay.tail)?.aircraft_type, color: rColor,
     speedKt: rFix.speed, seenAt: null,
-    altFt: rFix.alt != null ? rFix.alt - (t.airport?.elevation_ft_msl ?? 0) : null,
+    altFt: rFix.alt != null ? rFix.alt - (replay.field_elevation_ft ?? t.airport?.elevation_ft_msl ?? 0) : null,
   }] : [];
   const replayFlight: MapFlight | null = useMemo(
     () => (replay ? {
@@ -183,7 +183,10 @@ export default function LiveMapPage() {
   const replayGaps = useMemo(() => (replay ? gapsOf(replay.points) : []), [replay]);
   const rOut = rFix && center ? Math.hypot(offsetNm(center.lat, center.lon, rFix.lat, rFix.lon).x, offsetNm(center.lat, center.lon, rFix.lat, rFix.lon).y) : null;
   const rDate = replay ? new Date(player.at * 1000) : null;
-  const rSource = replay && rFix ? SOURCE_NAME[replay.points[rIndex]?.[7]] : undefined;
+  const rSource = replay && rFix && !rFix.estimated ? SOURCE_NAME[replay.points[rIndex]?.[7]] : undefined;
+  // In a gap in coverage every number is an estimate, and says so.
+  const rAbout = rFix?.estimated ? "~" : "";
+  const rAsSent = !!replay && !!rFix && !rFix.ground && rFix.alt != null && altitudeAsSent(replay.uncorrected, player.at);
 
   if (t.hasAirport === false) {
     return (
@@ -259,13 +262,19 @@ export default function LiveMapPage() {
                 <span className="fa-stat" style={{ fontSize: 34 }}>{clockSeconds(rDate)}<small>{dayLabel(rDate).toLowerCase()}</small></span>
               </div>
               <div className="fa-grid fa-cols-3 fa-keep-cols" style={{ gap: 8, margin: "12px 0 6px" }}>
-                <Mini label="From field" value={rOut != null ? `${rOut.toFixed(1)} nm` : "—"} />
-                <Mini label="Speed" value={whole(rFix.speed, "kt")} />
-                <Mini label="Altitude" value={rFix.ground ? "Ground" : whole(rFix.alt, "ft")} />
+                <Mini label="From field" value={rOut != null ? `${rAbout}${rOut.toFixed(1)} nm` : "—"} />
+                <Mini label="Ground speed" value={rFix.speed != null ? `${rAbout}${whole(rFix.speed, "kt")}` : "—"} />
+                <Mini label="Altitude MSL" value={rFix.ground ? "On ground" : rFix.alt != null
+                  ? `${rAbout || rAsSent ? "~" : ""}${whole(Math.round(rFix.alt / 10) * 10, "ft")}` : "—"} />
               </div>
-              {rFix.gap >= REPLAY_GAP_S && (
+              {rFix.estimated && (
                 <p className="fa-note" style={{ marginTop: 8 }}>
-                  No position for {Math.round(rFix.gap / 60)} min here: a gap in coverage. The line is drawn straight across it.
+                  No position for {Math.round(rFix.gap / 60)} min here: a gap in coverage. The line runs straight across it and the numbers are estimates.
+                </p>
+              )}
+              {rAsSent && (
+                <p className="fa-note" style={{ marginTop: 8 }}>
+                  The air pressure at this moment is not known, so the altitude can be a few hundred feet off.
                 </p>
               )}
               {replay.alerts.length > 0 && (
@@ -274,7 +283,8 @@ export default function LiveMapPage() {
                   {replay.alerts.map((a, i) => {
                     const when = parseUtc(a.at);
                     const sec = when ? when.getTime() / 1000 : 0;
-                    const past = player.at >= sec;
+                    // One sent after the last position (landed out of sight) belongs to the end.
+                    const past = player.at >= Math.min(sec, rEnd);
                     return (
                       <button key={i} className="fa-replay-alert" aria-pressed={past} onClick={() => player.seek(sec - 10)}
                         title="Jump to 10 seconds before this alert">
@@ -302,7 +312,7 @@ export default function LiveMapPage() {
               {selRunway && <div style={{ fontSize: 13.5, fontWeight: 600, margin: "2px 0 0" }}>Lined up for runway {selRunway}</div>}
               <div className="fa-grid fa-cols-3 fa-keep-cols" style={{ gap: 8, margin: "12px 0 6px" }}>
                 <Mini label="ETA" value={selHot ? etaText(sel.distance_nm, sel.velocity_kts) : "—"} />
-                <Mini label="Speed" value={whole(sel.velocity_kts, "kt")} />
+                <Mini label="Ground speed" value={whole(sel.velocity_kts, "kt")} />
                 <Mini label="Altitude MSL" value={whole(sel.altitude_ft_msl, "ft")} />
               </div>
               {selRings.length > 0 && (
@@ -347,7 +357,7 @@ export default function LiveMapPage() {
                       {dayLabel(from)} {clock(from)} – {f.in_progress ? "now" : clock(to)}
                       <span className="fa-note" style={{ display: "block" }}>
                         {f.minutes < 60 ? `${f.minutes} min` : `${Math.floor(f.minutes / 60)} h ${f.minutes % 60} min`}
-                        {f.max_alt_ft != null ? ` · up to ${f.max_alt_ft.toLocaleString()} ft` : ""}
+                        {f.max_alt_ft != null ? ` · up to ${f.alt_corrected ? "" : "about "}${whole(Math.round(f.max_alt_ft / 10) * 10, "ft")} MSL` : ""}
                       </span>
                     </span>
                     {opening === f.id && <span className="fa-note">Loading…</span>}
@@ -376,8 +386,9 @@ export default function LiveMapPage() {
             <div className="fa-replay-fill" style={{ width: `${((player.at - rStart) / Math.max(1, rEnd - rStart)) * 100}%` }} />
             {replay.alerts.map((a, i) => {
               const sec = (parseUtc(a.at)?.getTime() ?? 0) / 1000;
-              if (sec < rStart || sec > rEnd) return null;
-              return <div key={i} className="fa-replay-tick" title={eventLabel(a.type)} style={{ left: `${((sec - rStart) / (rEnd - rStart)) * 100}%` }} />;
+              if (!sec) return null;
+              const at = Math.min(rEnd, Math.max(rStart, sec));
+              return <div key={i} className="fa-replay-tick" title={eventLabel(a.type)} style={{ left: `${((at - rStart) / Math.max(1, rEnd - rStart)) * 100}%` }} />;
             })}
             <input type="range" min={rStart} max={rEnd} step={1} value={player.at}
               onChange={(e) => player.seek(Number(e.target.value))} aria-label="Replay position"

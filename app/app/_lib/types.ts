@@ -172,10 +172,13 @@ export type RecordedFlight = {
   in_progress: boolean;
   minutes: number;
   max_alt_ft: number | null;
+  /** The altitudes are above sea level throughout. Missing from an older
+   *  backend, which gives them as the transponder sent them. */
+  alt_corrected?: boolean;
   points: number;
 };
 
-/** [unix seconds, lat, lon, altitude ft MSL or null, speed kt or null,
+/** [unix seconds, lat, lon, altitude ft MSL or null, ground speed kt or null,
  *  track or null, on the ground 0/1, source: a adsb.lol, f FlyItalyADSB,
  *  r receiver, h FlyItalyADSB's track]. Oldest first. */
 export type FlightPoint = [number, number, number, number | null, number | null, number | null, number, string];
@@ -185,6 +188,11 @@ export type RecordedFlightDetail = Omit<RecordedFlight, "points"> & {
   points: FlightPoint[];
   alerts: { type: string; at: string }[];
   filled_from_history: boolean;
+  /** [from, to] unix seconds whose altitudes are as the transponder sent them,
+   *  because the air pressure then is not known. Missing from an older backend. */
+  uncorrected?: [number, number][];
+  /** Elevation of the account's field, when known. */
+  field_elevation_ft?: number | null;
 };
 
 export type FlightTrail = {
