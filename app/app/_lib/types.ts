@@ -115,6 +115,8 @@ export type MyAlerts = {
   email: string;
   email_on: boolean;
   phone: string | null;
+  /** false: nothing is texted to it yet. Missing from an older tracker. */
+  phone_verified?: boolean;
   sms_on: boolean;
   muted: boolean;
   /** null: every aircraft. */
@@ -257,6 +259,8 @@ export type Integration = {
   config: Record<string, string | undefined>;
   enabled: boolean;
   created_at: string;
+  /** Text channels: false until its number is verified, and nothing is sent to it. Missing or null otherwise. */
+  verified?: boolean | null;
 };
 
 export type NotificationLog = {
