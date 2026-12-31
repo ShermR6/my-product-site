@@ -71,7 +71,7 @@ const sections: Section[] = [
       },
       {
         q: "Can I replay a flight?",
-        a: "Yes, any flight from the last 48 hours. Pick the aircraft on the Live Map (or press Flights on its card on the Aircraft page) and choose a flight under Recent flights. It plays back on the map from takeoff to landing at 1, 10, 30 or 60 times real speed. Drag the timeline to jump anywhere, or pick an alert to see exactly where the aircraft was when it was sent. A dashed stretch on the timeline is a gap in coverage, where no source heard the aircraft. Flights are kept for 48 hours, then deleted.",
+        a: "Yes, any flight from the last 48 hours. Pick the aircraft on the Live Map (or press Flights on its card on the Aircraft page) and choose a flight under Recent flights. It plays back on the map from takeoff to landing at 1, 10, 30 or 60 times real speed. Drag the timeline to jump anywhere, or pick an alert to see exactly where the aircraft was when it was sent. Altitudes are above sea level, corrected for the air pressure at that time. Speeds are over the ground, so they are not airspeeds. A dashed stretch on the timeline is a gap in coverage, where no source heard the aircraft: numbers with a ~ there are estimates. Flights are kept for 48 hours, then deleted.",
       },
     ],
   },
