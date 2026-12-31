@@ -85,7 +85,7 @@ const sections: Section[] = [
       },
       {
         q: "What alerts are there?",
-        a: "One alert each time a tracked aircraft crosses one of your distance rings on the way in (new accounts start with 10, 5 and 2 nm), plus Landed and Took off. Add or remove rings on the Alerts page. Landings and takeoffs are reported every time, including every lap of the pattern.",
+        a: "One alert each time a tracked aircraft crosses one of your distance rings on the way in (new accounts start with 10, 5 and 2 nm), plus Landed and Took off. Add or remove rings on the Alerts page. Landings and takeoffs are reported every time, including every lap of the pattern. There is also an alert when one of your aircraft squawks 7500, 7600 or 7700, wherever it is. It depends on a receiver hearing the aircraft, so it can come late or not at all: never rely on it for safety.",
       },
       {
         q: "How often can a ring alert for the same aircraft?",
@@ -93,7 +93,7 @@ const sections: Section[] = [
       },
       {
         q: "Can different alerts go to different channels?",
-        a: "Yes. The table on the Alerts page has a column for each connected channel. Untick a box to keep that alert out of that channel, for example only the 2 nm and Landed alerts by text message.",
+        a: "Yes. The table on the Alerts page has a column for each connected channel. Switch an alert off to keep it out of that channel, for example to get only the 2 nm and Landed alerts by text message. An alert that is off in every channel is off for everyone, on their own phone and email too.",
       },
       {
         q: "How do I change the wording of an alert?",
@@ -101,7 +101,7 @@ const sections: Section[] = [
       },
       {
         q: "What are quiet hours?",
-        a: "A time window each day when no alerts are sent (for example 23:00 to 06:00). Set it on the Alerts page, in your own local time. Someone in another time zone sees the same window in theirs. It can be switched off without losing the times.",
+        a: "A time window each day when no alerts are sent (for example 23:00 to 06:00). Set it on the Alerts page, in your own local time. Someone in another time zone sees the same window in theirs. Alerts from that time are not sent later. An emergency squawk is always sent. It can be switched off without losing the times.",
       },
       {
         q: "How do I set up a Discord webhook?",
@@ -113,7 +113,7 @@ const sections: Section[] = [
       },
       {
         q: "Is there a limit on text messages?",
-        a: "Yes, 500 texts each calendar month, shared by everyone in your organization (100 on the older Personal plan). An alert texted to three people counts as three. The SMS card on the Integrations page shows how many have been sent this month. When the limit is reached, texts stop until the 1st of the next month; every other channel keeps working.",
+        a: "Yes, 500 texts each calendar month, shared by everyone in your organization (100 on the older Personal plan). An alert texted to three people counts as three. The SMS card on the Integrations page shows how many have been sent this month. When the limit is reached, texts stop until the 1st of the next month, except for an emergency squawk; every other channel keeps working.",
       },
     ],
   },
@@ -205,7 +205,7 @@ const sections: Section[] = [
       },
       {
         q: "I'm not getting alerts in one channel.",
-        a: "On Integrations, check that the channel is switched on and use Send test. On the Alerts page, check that its boxes are ticked and that quiet hours aren't on at that time. For text messages, check that the number is verified (nothing is texted to it until then) and that this month's texts aren't used up. For email, check your spam folder.",
+        a: "On Integrations, check that the channel is switched on and use Send test. On the Alerts page, check that its switches are on and that quiet hours aren't on at that time. For text messages, check that the number is verified (nothing is texted to it until then) and that this month's texts aren't used up. For email, check your spam folder.",
       },
       {
         q: "My plan shows as expired but I just renewed.",
