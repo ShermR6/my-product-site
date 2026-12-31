@@ -15,55 +15,41 @@ export async function GET() {
   const startOfMonth = new Date(now.getFullYear(), now.getMonth(), 1);
   const startOfMonthTs = Math.floor(startOfMonth.getTime() / 1000);
 
-  // Fetch all active subscriptions
   let activeSubscribers = 0;
   let newThisMonth = 0;
-  let hasMore = true;
-  let startingAfter: string | undefined;
-
-  while (hasMore) {
-    const subs = await stripe.subscriptions.list({
-      status: "active",
-      limit: 100,
-      ...(startingAfter ? { starting_after: startingAfter } : {}),
-    });
-
-    for (const sub of subs.data) {
-      activeSubscribers++;
-      if (sub.created >= startOfMonthTs) newThisMonth++;
-    }
-
-    hasMore = subs.has_more;
-    if (subs.data.length > 0) startingAfter = subs.data[subs.data.length - 1].id;
-    else break;
+  for await (const sub of stripe.subscriptions.list({ status: "active", limit: 100 })) {
+    activeSubscribers++;
+    if (sub.created >= startOfMonthTs) newThisMonth++;
   }
 
-  // Cancelled subs this month
-  const cancelledSubs = await stripe.subscriptions.list({
-    status: "canceled",
-    limit: 100,
-    created: { gte: startOfMonthTs },
-  });
-  const churnThisMonth = cancelledSubs.data.length;
+  // Subscriptions that ended this month, whenever they were started.
+  let churnThisMonth = 0;
+  for await (const sub of stripe.subscriptions.list({ status: "canceled", limit: 100 })) {
+    if (sub.ended_at && sub.ended_at >= startOfMonthTs) churnThisMonth++;
+  }
 
-  // Total revenue from successful charges (last 12 months for performance)
+  // Revenue of the last 12 months, less what was refunded.
   const twelveMonthsAgo = Math.floor(new Date(now.getFullYear() - 1, now.getMonth(), 1).getTime() / 1000);
   let totalRevenue = 0;
   let hardwareRevenue = 0;
   let revenueThisMonth = 0;
 
-  const charges = await stripe.charges.list({
-    limit: 100,
-    created: { gte: twelveMonthsAgo },
-  });
+  // What was paid through an invoice is a subscription; the rest is hardware.
+  // Charges no longer name their invoice (Stripe API 2025-03-31 and later).
+  const invoiced = new Set<string>();
+  for await (const p of stripe.invoicePayments.list({ status: "paid", created: { gte: twelveMonthsAgo }, limit: 100 })) {
+    for (const ref of [p.payment.payment_intent, p.payment.charge]) {
+      if (ref) invoiced.add(typeof ref === "string" ? ref : ref.id);
+    }
+  }
 
-  for (const charge of charges.data) {
-    if (charge.status !== "succeeded" || charge.refunded) continue;
-    const amount = charge.amount / 100;
+  for await (const charge of stripe.charges.list({ created: { gte: twelveMonthsAgo }, limit: 100 })) {
+    if (charge.status !== "succeeded") continue;
+    const amount = (charge.amount - (charge.amount_refunded ?? 0)) / 100;
     totalRevenue += amount;
     if (charge.created >= startOfMonthTs) revenueThisMonth += amount;
-    // Hardware orders are one-time (no invoice subscription link)
-    if (!(charge as any).invoice) hardwareRevenue += amount;
+    const intent = typeof charge.payment_intent === "string" ? charge.payment_intent : charge.payment_intent?.id;
+    if (!invoiced.has(charge.id) && !(intent && invoiced.has(intent))) hardwareRevenue += amount;
   }
 
   return NextResponse.json({

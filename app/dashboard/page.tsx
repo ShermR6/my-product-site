@@ -7,6 +7,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { useSession, signOut } from "next-auth/react";
 import { useEffect, useState, useCallback, Suspense, useRef } from "react";
 import React from "react";
+import { PlanStarting, PlanStatus } from "./PlanStatus";
 
 type License = {
   id: string; licenseKey: string; tier: string; status: string;
@@ -26,56 +27,11 @@ const tierLabels: Record<string, string> = {
 };
 const CHANNEL_COLORS: Record<string, string> = { discord: "var(--text-2)", slack: "var(--text-2)", teams: "var(--text-2)", email: "var(--text)", sms: "var(--good)", whatsapp: "var(--text-2)" };
 
-function getExpiryLabel(expiresAt: string | null, status: string, activatedAt: string | null): { label: string; color: string } {
-  if (status === "expired") return { label: "Expired", color: "var(--bad)" };
-  if (status === "inactive" || !activatedAt) return { label: "Not Activated", color: "var(--warn)" };
-  if (!expiresAt) return { label: "Active", color: "var(--good)" };
-
-  const now = new Date();
-  const expires = new Date(expiresAt);
-  const msLeft = expires.getTime() - now.getTime();
-
-  if (msLeft <= 0) return { label: "Expired", color: "var(--bad)" };
-
-  const totalMinutes = Math.floor(msLeft / (1000 * 60));
-  const totalHours = Math.floor(msLeft / (1000 * 60 * 60));
-  const totalDays = Math.floor(msLeft / (1000 * 60 * 60 * 24));
-
-  // Last 60 minutes — count down by minute
-  if (totalMinutes < 60) {
-    const mins = totalMinutes;
-    return { label: `Expires in ${mins} minute${mins !== 1 ? "s" : ""}`, color: "var(--bad)" };
-  }
-
-  // Last 24 hours — show hours
-  if (totalHours < 24) {
-    return { label: `Expires in ${totalHours} hour${totalHours !== 1 ? "s" : ""}`, color: "var(--warn)" };
-  }
-
-  // More than 24 hours — show days
-  if (totalDays <= 7) return { label: `Expiring in ${totalDays} day${totalDays !== 1 ? "s" : ""}`, color: "var(--warn)" };
-  return { label: `Active — ${totalDays} days left`, color: "var(--good)" };
-}
-
-function useLicenseCountdown(expiresAt: string | null, status: string, activatedAt: string | null) {
-  const [label, setLabel] = useState(() => getExpiryLabel(expiresAt, status, activatedAt));
-
-  useEffect(() => {
-    if (!expiresAt || status === "expired" || status === "inactive") return;
-
-    const update = () => setLabel(getExpiryLabel(expiresAt, status, activatedAt));
-    update();
-
-    const msLeft = new Date(expiresAt).getTime() - Date.now();
-    const totalMinutes = Math.floor(msLeft / (1000 * 60));
-
-    // Tick every minute if under 60 mins, every hour otherwise
-    const interval = totalMinutes < 60 ? 60 * 1000 : 60 * 60 * 1000;
-    const timer = setInterval(update, interval);
-    return () => clearInterval(timer);
-  }, [expiresAt, status, activatedAt]);
-
-  return label;
+/** The date is what the plan is paid to. It has two days on top, as the backend allows a late renewal. */
+function licenseState(license: License, now: number): { label: string; color: string } {
+  const lapsed = license.expiresAt && new Date(license.expiresAt).getTime() + 48 * 60 * 60 * 1000 < now;
+  if (license.status === "expired" || lapsed) return { label: "Ended", color: "var(--bad)" };
+  return { label: "Active", color: "var(--good)" };
 }
 function formatAlertType(type: string) { return type === "landing" ? "Landing" : `${type} out`; }
 function formatDate(iso: string, timeZone?: string) {
@@ -597,12 +553,17 @@ const TIER_ORDER: string[] = [];
 const MONTHLY_PRICES: Record<string, number> = { starter: 14.99, premium: 24.99, pro: 49.99 };
 const YEARLY_PRICES: Record<string, number> = { starter: 149, premium: 249, pro: 499 };
 
-function LicensesTab({ licenses, loading }: { licenses: License[]; loading: boolean }) {
-  if (loading) return <div style={styles.loadingText}>Loading licenses...</div>;
+function LicensesTab({ licenses, loading, justPaid, onRefresh }: {
+  licenses: License[]; loading: boolean; justPaid: boolean; onRefresh: () => void;
+}) {
+  const [now] = useState(() => Date.now());
+  const ready = licenses.some(l => licenseState(l, now).label === "Active");
+  if (loading && !justPaid) return <div style={styles.loadingText}>Loading licenses...</div>;
   return (
     <div>
+      {justPaid && <PlanStarting ready={ready} onRefresh={onRefresh} />}
       <div style={styles.tabHeader}><h2 style={styles.tabTitle}>Your Licenses</h2><p style={styles.tabSub}>All license keys associated with your account</p></div>
-      {licenses.length === 0 ? (
+      {licenses.length === 0 && justPaid ? null : licenses.length === 0 ? (
         <div style={{ ...styles.card, textAlign: "center" as const, padding: "40px 24px" }}>
           <svg width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="var(--muted)" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" style={{ marginBottom: 12 }}><path d="M21 2l-2 2m-7.61 7.61a5.5 5.5 0 11-7.778 7.778 5.5 5.5 0 017.777-7.777zm0 0L15.5 7.5m0 0l3 3L22 7l-3-3m-3.5 3.5L19 4"/></svg>
           <p style={{ color: "var(--muted)", margin: "0 0 16px" }}>No licenses yet.</p>
@@ -610,15 +571,15 @@ function LicensesTab({ licenses, loading }: { licenses: License[]; loading: bool
         </div>
       ) : (
         <div style={{ display: "flex", flexDirection: "column" as const, gap: 12 }}>
-          {licenses.map(license => <LicenseCard key={license.id} license={license} />)}
+          {licenses.map(license => <LicenseCard key={license.id} license={license} now={now} />)}
         </div>
       )}
     </div>
   );
 }
 
-function LicenseCard({ license }: { license: License }) {
-  const { label, color } = useLicenseCountdown(license.expiresAt, license.status, license.activatedAt);
+function LicenseCard({ license, now }: { license: License; now: number }) {
+  const { label, color } = licenseState(license, now);
   return (
     <div style={styles.card}>
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 16 }}>
@@ -631,7 +592,7 @@ function LicenseCard({ license }: { license: License }) {
         <div><div style={styles.metaLabel}>License Key</div><div style={styles.licenseKey}>{license.licenseKey}</div></div>
         <div><div style={styles.metaLabel}>Purchased</div><div style={styles.metaValue}>{new Date(license.createdAt).toLocaleDateString()}</div></div>
         {license.activatedAt && <div><div style={styles.metaLabel}>Activated</div><div style={styles.metaValue}>{new Date(license.activatedAt).toLocaleDateString()}</div></div>}
-        {license.expiresAt && <div><div style={styles.metaLabel}>Expires</div><div style={styles.metaValue}>{new Date(license.expiresAt).toLocaleDateString()}</div></div>}
+        {license.expiresAt && <div><div style={styles.metaLabel}>{label === "Ended" ? "Ended" : "Paid until"}</div><div style={styles.metaValue}>{new Date(license.expiresAt).toLocaleDateString()}</div></div>}
       </div>
     </div>
   );
@@ -869,9 +830,10 @@ function BillingTab({ onManageBilling, portalLoading, portalError, licenses, onR
       )}
 
       <div style={styles.card}>
+        <PlanStatus />
         <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap" as const, gap: 16 }}>
-          <div><div style={{ fontSize: 14, fontWeight: 600, marginBottom: 4 }}>Stripe Billing Portal</div><div style={{ fontSize: 13, color: "var(--muted)" }}>Update payment methods, download invoices, or cancel your subscription.</div></div>
-          <button onClick={onManageBilling} disabled={portalLoading} style={{ ...styles.primaryBtn, opacity: portalLoading ? 0.6 : 1, cursor: portalLoading ? "not-allowed" : "pointer" }} onMouseEnter={e => { if (!portalLoading) e.currentTarget.style.background = "#FAFAFA"; }} onMouseLeave={e => { e.currentTarget.style.background = "#FAFAFA"; }}>{portalLoading ? "Opening..." : "Manage Subscription →"}</button>
+          <div><div style={{ fontSize: 14, fontWeight: 600, marginBottom: 4 }}>Your subscription</div><div style={{ fontSize: 13, color: "var(--muted)" }}>Change your card, see your invoices, or cancel.</div></div>
+          <button onClick={onManageBilling} disabled={portalLoading} style={{ ...styles.primaryBtn, opacity: portalLoading ? 0.6 : 1, cursor: portalLoading ? "not-allowed" : "pointer" }} onMouseEnter={e => { if (!portalLoading) e.currentTarget.style.background = "#FAFAFA"; }} onMouseLeave={e => { e.currentTarget.style.background = "#FAFAFA"; }}>{portalLoading ? "Opening..." : "Manage subscription →"}</button>
         </div>
         {portalError && <p style={{ fontSize: 13, color: "var(--bad)", margin: "12px 0 0" }}>{portalError}</p>}
       </div>
@@ -1296,7 +1258,7 @@ function DashboardContent() {
   const refreshLicenses = useCallback(() => {
     if (!session?.user?.email) return;
     setLicensesLoading(true);
-    fetch("/api/licenses").then(r => r.json()).then(d => setLicenses(d)).catch(() => {}).finally(() => setLicensesLoading(false));
+    fetch("/api/licenses").then(r => r.json()).then(d => { if (Array.isArray(d)) setLicenses(d); }).catch(() => {}).finally(() => setLicensesLoading(false));
   }, [session]);
 
   useEffect(() => { refreshLicenses(); }, [refreshLicenses]);
@@ -1306,7 +1268,7 @@ function DashboardContent() {
     try {
       const res = await fetch("/api/portal", { method: "POST" }); const data = await res.json();
       if (data.url) window.location.href = data.url;
-      else setPortalError("No billing account found. Please purchase a license first.");
+      else setPortalError(data.error ?? "The billing page could not be opened. Please try again.");
     } catch { setPortalError("Failed to open billing portal. Please try again."); }
     finally { setPortalLoading(false); }
   };
@@ -1349,7 +1311,7 @@ function DashboardContent() {
           </div>
         )}
         {activeTab === "account" && <AccountTab email={email} session={session} />}
-        {activeTab === "licenses" && <LicensesTab licenses={licenses} loading={licensesLoading} />}
+        {activeTab === "licenses" && <LicensesTab licenses={licenses} loading={licensesLoading} justPaid={searchParams.get("success") === "1"} onRefresh={refreshLicenses} />}
         {activeTab === "alerts" && <AlertsTab email={email} />}
         {activeTab === "billing" && <BillingTab onManageBilling={handleManageBilling} portalLoading={portalLoading} portalError={portalError} licenses={licenses} onRefresh={refreshLicenses} upgraded={searchParams.get("upgraded") === "1"} />}
         {activeTab === "security" && <SecurityTab email={email} />}

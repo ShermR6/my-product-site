@@ -2,18 +2,21 @@ import { NextRequest, NextResponse } from "next/server";
 import Stripe from "stripe";
 import { prisma } from "@/lib/prisma";
 import { INTERNAL_SECRET } from "@/lib/internalSecret";
-import { planLabel } from "@/lib/plan";
+import { PLAN, planLabel, usd } from "@/lib/plan";
+import { cancelsOn, endDate, hasEnded, licenseForSubscription, longDate } from "@/lib/billing";
+import { accountEmail, pushEnd, pushPlan } from "@/lib/planBackend";
+import { LICENSE_GRACE_MS } from "@/lib/entitlement";
 import { Resend } from "resend";
 import crypto from "crypto";
 import * as React from "react";
 
 import { OrderConfirmation } from "@/emails/OrderConfirmation";
 import { AdminOrderAlert } from "@/emails/AdminOrderAlert";
-import { ShippingNotification } from "@/emails/ShippingNotification";
 import { LicenseKey } from "@/emails/LicenseKey";
 import { GroundStationEnabled } from "@/emails/GroundStationEnabled";
 import { SubscriptionRenewed } from "@/emails/SubscriptionRenewed";
 import { SubscriptionCancelled } from "@/emails/SubscriptionCancelled";
+import { CancellationScheduled } from "@/emails/CancellationScheduled";
 import { TrialEndingSoon } from "@/emails/TrialEndingSoon";
 import { PaymentFailed } from "@/emails/PaymentFailed";
 
@@ -21,17 +24,6 @@ const stripe = new Stripe(process.env.STRIPE_SECRET_KEY!, { apiVersion: "2026-01
 const resend = new Resend(process.env.RESEND_API_KEY);
 
 const BACKEND_URL = "https://aircraft-tracker-backend-production.up.railway.app";
-const TEAMS_BACKEND_URL =
-  process.env.TEAMS_BACKEND_URL ||
-  "https://aircraft-tracker-backend-teams-production.up.railway.app";
-
-// Personal and teams are fully separate Railway services with their own
-// databases, so a licence has to be provisioned into the one whose app will
-// read it. Sending every licence to the personal backend left team purchases
-// invisible to the teams app.
-function backendFor(tier: string): string {
-  return tier.startsWith("team-") ? TEAMS_BACKEND_URL : BACKEND_URL;
-}
 
 // Where an invoice keeps its subscription id. Older API versions put it on
 // invoice.subscription; from 2025 it moved under invoice.parent. Handle both.
@@ -48,20 +40,37 @@ function subscriptionIdFromInvoice(invoice: Stripe.Invoice): string | null {
 }
 
 /**
- * The licence a Stripe subscription belongs to — matched on the subscription
- * id, and nothing else.
- *
- * These handlers used to look up `{ purchaseEmail, status: "active" }`, which
- * finds whatever licence that address happens to have live rather than the one
- * the event is about. Cancelling any subscription then expired an unrelated
- * licence, and a renewal extended one. Identifying by subscription id is the
- * only safe match; if it finds nothing, the handler must do nothing rather
- * than guess, because guessing is what caused the damage.
+ * Send one email at most once: Resend drops a repeat of the same key for a
+ * day, so a redelivered event does not write to the customer again. A failed
+ * email never fails the event: what was paid for matters more.
  */
-async function licenseForSubscription(subscriptionId: string | null) {
-  if (!subscriptionId) return null;
-  return prisma.license.findFirst({ where: { stripeSubscriptionId: subscriptionId } });
+async function mail(key: string, to: string, subject: string, react: React.ReactElement) {
+  try {
+    const { error } = await resend.emails.send(
+      { from: "FinalPing <noreply@finalpingapp.com>", to, subject, react },
+      { idempotencyKey: key }
+    );
+    if (error) console.error(`Email ${key} not sent: ${error.name}`);
+  } catch (err) {
+    console.error(`Email ${key} not sent: ${(err as Error)?.name}`);
+  }
 }
+
+/** What the subscription costs per period, as "$49 a month", or null. */
+function priceOf(sub: Stripe.Subscription | null): string | null {
+  const price = sub?.items?.data?.[0]?.price;
+  if (typeof price?.unit_amount !== "number" || !price.recurring) return null;
+  return `${usd(price.unit_amount / 100)} a ${price.recurring.interval}`;
+}
+
+/** The end of the last period an invoice pays for. */
+function paidThrough(invoice: Stripe.Invoice): Date | null {
+  const ends = (invoice.lines?.data ?? []).map((l) => l.period?.end).filter((n): n is number => typeof n === "number");
+  return ends.length ? new Date(Math.max(...ends) * 1000) : null;
+}
+
+/** An event for a licence that is over must not touch it. */
+const isOver = (license: { status: string }) => license.status === "expired" || license.status === "revoked";
 
 const HARDWARE_TIERS = new Set([
   "ground-station-kit", "ground-station-kit-built",
@@ -69,30 +78,17 @@ const HARDWARE_TIERS = new Set([
   "pro-stick-plus", "stand-antenna", "stubby-antenna-solo",
 ]);
 
-function generateLicenseKey(tier: string): string {
+/**
+ * One key per checkout, worked out from it: when Stripe delivers the same
+ * purchase twice at the same moment, the second finds the key taken.
+ */
+function licenseKeyFor(sessionId: string, tier: string): string {
   const chars = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789";
-  const segments = Array.from({ length: 4 }, () =>
-    Array.from({ length: 4 }, () => chars[crypto.randomInt(chars.length)]).join("")
+  const bytes = crypto.createHmac("sha256", process.env.STRIPE_WEBHOOK_SECRET!).update(`license:${sessionId}`).digest();
+  const segments = Array.from({ length: 4 }, (_, s) =>
+    Array.from({ length: 4 }, (_, i) => chars[bytes[s * 4 + i] % chars.length]).join("")
   );
-  const prefix = tier.startsWith("team-") ? "FPT" : "FP";
-  return `${prefix}-${segments.join("-")}`;
-}
-
-async function createLicenseInBackend(licenseKey: string, tier: string, email: string) {
-  try {
-    const res = await fetch(`${backendFor(tier)}/api/licenses/provision`, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        "X-Webhook-Secret": INTERNAL_SECRET,
-      },
-      body: JSON.stringify({ license_key: licenseKey, tier, email }),
-    });
-    if (!res.ok) console.error("Backend license creation failed:", await res.text());
-    else console.log(`Backend license created for ${email} (${tier})`);
-  } catch (err) {
-    console.error("Failed to reach backend for license creation:", err);
-  }
+  return `${tier.startsWith("team-") ? "FPT" : "FP"}-${segments.join("-")}`;
 }
 
 export async function POST(req: NextRequest) {
@@ -107,6 +103,18 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "Invalid signature" }, { status: 400 });
   }
 
+  // Anything that could not be finished is answered with an error, and Stripe
+  // sends the event again (for three days, less and less often). So everything
+  // below has to be safe to run twice.
+  try {
+    return await fulfil(event);
+  } catch (err) {
+    console.error(`Webhook ${event.type} ${event.id} not finished, Stripe will retry:`, err);
+    return NextResponse.json({ error: "Not finished" }, { status: 500 });
+  }
+}
+
+async function fulfil(event: Stripe.Event): Promise<NextResponse> {
   // ── checkout.session.completed ─────────────────────────────────────────────
   // A delayed payment method (a bank debit, for one) finishes the checkout
   // before the money arrives: payment_status is "unpaid", and Stripe sends
@@ -133,7 +141,7 @@ export async function POST(req: NextRequest) {
         }
         if (licenseKey && newTier) {
           await prisma.license.updateMany({ where: { licenseKey }, data: { tier: newTier } });
-          await fetch(`${backendFor(newTier)}/api/licenses/${licenseKey}/tier`, {
+          await fetch(`${BACKEND_URL}/api/licenses/${licenseKey}/tier`, {
             method: "PUT",
             headers: { "Content-Type": "application/json", "x-internal-secret": INTERNAL_SECRET },
             body: JSON.stringify({ tier: newTier }),
@@ -164,21 +172,11 @@ export async function POST(req: NextRequest) {
       });
 
       try {
-        // A Ground Station is hardware bought against an account, not against a
-        // plan, so the buyer may use it from either app. Granted on both
-        // services; the call just sets a flag, so doing it twice is harmless.
-        await Promise.allSettled(
-          [BACKEND_URL, TEAMS_BACKEND_URL].map((base) =>
-            fetch(`${base}/api/admin/grant-ground-station`, {
-              method: "POST",
-              headers: {
-                "Content-Type": "application/json",
-                "x-internal-secret": INTERNAL_SECRET,
-              },
-              body: JSON.stringify({ email, enabled: true }),
-            })
-          )
-        );
+        await fetch(`${BACKEND_URL}/api/admin/grant-ground-station`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json", "x-internal-secret": INTERNAL_SECRET },
+          body: JSON.stringify({ email, enabled: true }),
+        });
       } catch (err) {
         console.error("Failed to enable ground station on Railway:", err);
       }
@@ -234,234 +232,216 @@ export async function POST(req: NextRequest) {
 
       const totalFormatted = `$${(amountTotal / 100).toFixed(2)}`;
 
-      await Promise.allSettled([
-        resend.emails.send({
-          from: "FinalPing <noreply@finalpingapp.com>",
-          to: email,
-          subject: "Your FinalPing order is confirmed",
-          react: React.createElement(OrderConfirmation, {
-            firstName,
-            shippingName,
-            shippingAddress: addressLine,
-            items,
-            totalFormatted,
-          }),
-        }),
-        resend.emails.send({
-          from: "FinalPing <noreply@finalpingapp.com>",
-          to: process.env.ADMIN_NOTIFY_EMAIL || process.env.ADMIN_EMAIL!,
-          subject: `New order: ${shippingName} — ${totalFormatted}`,
-          react: React.createElement(AdminOrderAlert, {
-            customerName: shippingName,
-            customerEmail: email,
-            shippingAddress: addressLine,
-            items,
-            totalFormatted,
-            stripeSession: session.id,
-          }),
-        }),
-        prisma.order.upsert({
-          where: { stripeSessionId: session.id },
-          create: {
-            stripeSessionId: session.id,
-            customerEmail: email,
-            customerName: shippingName,
-            shippingAddress: addressLine,
-            items,
-            totalFormatted,
-            status: "pending",
-          },
-          update: {},
-        }),
+      // The order first: if it can't be saved, Stripe has to send this again.
+      await prisma.order.upsert({
+        where: { stripeSessionId: session.id },
+        create: {
+          stripeSessionId: session.id,
+          customerEmail: email,
+          customerName: shippingName,
+          shippingAddress: addressLine,
+          items,
+          totalFormatted,
+          status: "pending",
+        },
+        update: {},
+      });
+      await Promise.all([
+        mail(`order/${session.id}`, email, "Your FinalPing order is confirmed",
+          React.createElement(OrderConfirmation, { firstName, shippingName, shippingAddress: addressLine, items, totalFormatted })),
+        mail(`order-admin/${session.id}`, process.env.ADMIN_NOTIFY_EMAIL || process.env.ADMIN_EMAIL!,
+          `New order: ${shippingName} — ${totalFormatted}`,
+          React.createElement(AdminOrderAlert, {
+            customerName: shippingName, customerEmail: email, shippingAddress: addressLine, items, totalFormatted, stripeSession: session.id,
+          })),
       ]);
 
       console.log(`Hardware order received from ${email}`);
       return NextResponse.json({ received: true });
     }
 
-    // ── Regular license purchase ─────────────────────────────────────────────
-    // Idempotency: Stripe delivers at-least-once, so bail if this checkout
-    // session already produced a license (avoids duplicate keys + emails).
-    const alreadyProvisioned = await prisma.license.findFirst({
-      where: { stripeSessionId: session.id },
-    });
-    if (alreadyProvisioned) {
-      console.log(`License already provisioned for session ${session.id}, skipping`);
-      return NextResponse.json({ received: true });
-    }
+    // ── The plan ─────────────────────────────────────────────────────────────
+    // Who is buying was written on the session by our own checkout. The
+    // subscription is read fresh: this event can arrive late, after a
+    // cancellation, and must not hand out a plan that is already over.
+    const buyer = (session.metadata?.email ?? email).toLowerCase().trim();
+    const subscriptionId = typeof session.subscription === "string" ? session.subscription : session.subscription?.id ?? null;
+    const sub = subscriptionId ? await stripe.subscriptions.retrieve(subscriptionId) : null;
+    const isTrial = session.metadata?.is_trial === "true";
 
-    const licenseKey = generateLicenseKey(tier);
-    const user = await prisma.user.findUnique({ where: { email } });
-
-    await prisma.license.create({
-      data: {
-        purchaseEmail: email,
-        userId: user?.id ?? undefined,
-        licenseKey,
-        tier,
-        status: "inactive",
-        stripeSessionId: session.id,
-        // Mark the trial as used so it can't be started again (M4).
-        hadTrial: session.metadata?.is_trial === "true",
-      },
-    });
-
-    await createLicenseInBackend(licenseKey, tier, email);
-
-    const tierLabel = planLabel(tier);
-
-    await resend.emails.send({
-      from: "FinalPing <noreply@finalpingapp.com>",
-      to: email,
-      subject: `Your FinalPing ${tierLabel} plan is active`,
-      react: React.createElement(LicenseKey, { email, licenseKey, tierLabel }),
-    });
-
-    console.log(`License created for ${email}: ${licenseKey}`);
-  }
-
-  // ── invoice.payment_succeeded — subscription renewal ──────────────────────
-  if (event.type === "invoice.payment_succeeded") {
-    const invoice = event.data.object as Stripe.Invoice;
-
-    if (invoice.billing_reason === "subscription_cycle") {
-      const customerEmail = typeof invoice.customer_email === "string" ? invoice.customer_email : null;
-      if (!customerEmail) return NextResponse.json({ received: true });
-
-      const email = customerEmail.toLowerCase().trim();
-      const license = await licenseForSubscription(subscriptionIdFromInvoice(invoice));
-
-      if (!license) {
-        console.error(`No licence matches renewed subscription for ${email}`);
-        return NextResponse.json({ received: true });
-      }
-
-      // Paid through the end of the period this invoice covers: a month or a
-      // year. Adding a flat 30 days expired a yearly plan a month after it renewed.
-      const now = new Date();
-      const periodEnd = invoice.lines?.data?.[0]?.period?.end;
-      const currentExpiry = license.expiresAt ?? now;
-      const baseDate = currentExpiry > now ? currentExpiry : now;
-      const paidThrough = typeof periodEnd === "number" ? new Date(periodEnd * 1000) : null;
-      const newExpiry = paidThrough && paidThrough > now
-        ? paidThrough
-        : new Date(baseDate.getTime() + 30 * 24 * 60 * 60 * 1000);
-
-      await prisma.license.update({ where: { id: license.id }, data: { expiresAt: newExpiry } });
-
+    let license = await prisma.license.findFirst({ where: { stripeSessionId: session.id } });
+    if (!license) {
+      const user = await prisma.user.findUnique({ where: { email: buyer } });
+      const licenseKey = licenseKeyFor(session.id, tier);
+      const over = !!sub && hasEnded(sub);
       try {
-        await fetch(`${backendFor(license.tier)}/api/licenses/renew`, {
-          method: "POST",
-          headers: { "Content-Type": "application/json", "X-Webhook-Secret": INTERNAL_SECRET },
-          body: JSON.stringify({ license_key: license.licenseKey, expires_at: newExpiry.toISOString() }),
+        license = await prisma.license.create({
+          data: {
+            purchaseEmail: buyer,
+            userId: user?.id ?? undefined,
+            licenseKey,
+            tier,
+            status: over ? "expired" : "active",
+            activatedAt: new Date(),
+            // No date until Stripe gives one: a renewal, a cancellation or a failed payment.
+            expiresAt: over ? new Date() : sub ? endDate(sub) : null,
+            stripeSessionId: session.id,
+            stripeSubscriptionId: subscriptionId,
+            // Mark the trial as used so it can't be started again (M4).
+            hadTrial: isTrial,
+          },
         });
       } catch (err) {
-        console.error("Failed to update Railway on renewal:", err);
+        // The same purchase, delivered twice at once: the other one made it.
+        license = await prisma.license.findUnique({ where: { licenseKey } });
+        if (!license) throw err;
       }
-
-      const tierLabel = planLabel(license.tier);
-      const expiryFormatted = newExpiry.toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric" });
-
-      await resend.emails.send({
-        from: "FinalPing <noreply@finalpingapp.com>",
-        to: email,
-        subject: `FinalPing ${tierLabel}: Subscription Renewed`,
-        react: React.createElement(SubscriptionRenewed, { tierLabel, expiryFormatted }),
-      });
-
-      console.log(`License renewed for ${email} until ${newExpiry.toISOString()}`);
+    } else if (!license.stripeSubscriptionId && subscriptionId) {
+      license = await prisma.license.update({ where: { id: license.id }, data: { stripeSubscriptionId: subscriptionId } });
     }
+    if (isOver(license)) return NextResponse.json({ received: true });
+
+    await pushPlan(license);
+
+    const tierLabel = planLabel(tier);
+    const trialEnd = isTrial && sub?.trial_end ? longDate(new Date(sub.trial_end * 1000)) : undefined;
+    await mail(`license/${session.id}`, buyer,
+      trialEnd ? "Your FinalPing trial has started" : `Your FinalPing ${tierLabel} plan is active`,
+      React.createElement(LicenseKey, { email: buyer, licenseKey: license.licenseKey, tierLabel, trialEnd, price: priceOf(sub) ?? undefined }));
+
+    console.log(`License provisioned: ${license.licenseKey}`);
   }
 
-  // ── customer.subscription.deleted — subscription cancelled ────────────────
-  if (event.type === "customer.subscription.deleted") {
-    try {
-      const subscription = event.data.object as Stripe.Subscription;
-      // Stripe Subscription objects have no customer_email — resolve it from the
-      // customer, matching the trial_will_end branch below. Without this the
-      // handler always early-returned and licenses were never expired.
-      const customer = await stripe.customers.retrieve(subscription.customer as string);
-      const customerEmail = (customer as Stripe.Customer).email;
+  // ── A payment went through ────────────────────────────────────────────────
+  // subscription_cycle is a renewal, or the first payment after a trial;
+  // subscription_update is a switch between monthly and yearly. The very first
+  // payment is subscription_create, which checkout.session.completed handles.
+  if (event.type === "invoice.payment_succeeded" || event.type === "invoice.paid") {
+    const invoice = event.data.object as Stripe.Invoice;
+    const renewal = invoice.billing_reason === "subscription_cycle";
 
-      if (!customerEmail) return NextResponse.json({ received: true });
-
-      const email = customerEmail.toLowerCase().trim();
-      const license = await licenseForSubscription(subscription.id);
-
+    if (renewal || invoice.billing_reason === "subscription_update") {
+      const subscriptionId = subscriptionIdFromInvoice(invoice);
+      let license = await licenseForSubscription(stripe, subscriptionId);
       if (!license) {
-        console.error(`No licence matches cancelled subscription ${subscription.id} (${email})`);
+        console.error(`No licence matches the paid subscription ${subscriptionId}`);
         return NextResponse.json({ received: true });
       }
+      if (isOver(license)) return NextResponse.json({ received: true });
 
-      const now = new Date();
-      await prisma.license.update({ where: { id: license.id }, data: { status: "expired", expiresAt: now } });
-
-      const tierLabel = planLabel(license.tier);
-      const expiredFormatted = now.toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric" });
-
-      await resend.emails.send({
-        from: "FinalPing <noreply@finalpingapp.com>",
-        to: email,
-        subject: "Your FinalPing subscription has ended",
-        react: React.createElement(SubscriptionCancelled, { tierLabel, expiredFormatted }),
-      });
-
-      console.log(`License expired for ${email} (subscription.deleted)`);
-    } catch (err) {
-      console.error("Error handling subscription.deleted:", err);
-    }
-  }
-
-  // ── customer.subscription.trial_will_end — 3-day warning ─────────────────
-  if (event.type === "customer.subscription.trial_will_end") {
-    try {
-      const subscription = event.data.object as Stripe.Subscription;
-      const customer = await stripe.customers.retrieve(subscription.customer as string);
-      const customerEmail = (customer as Stripe.Customer).email;
-
-      if (customerEmail) {
-        const trialEnd = new Date((subscription.trial_end ?? 0) * 1000);
-        const trialEndFormatted = trialEnd.toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric" });
-
-        await resend.emails.send({
-          from: "FinalPing <noreply@finalpingapp.com>",
-          to: customerEmail,
-          subject: "Your FinalPing trial ends in 3 days",
-          react: React.createElement(TrialEndingSoon, { trialEndFormatted }),
-        });
-
-        console.log(`Trial ending email sent to ${customerEmail}`);
+      // Paid through the end of the period this invoice covers: a month or a
+      // year. The date only ever moves forward, so a repeat changes nothing.
+      const until = paidThrough(invoice);
+      if (!until) throw new Error(`Invoice ${invoice.id} has no period`);
+      if (!license.expiresAt || until > license.expiresAt) {
+        license = await prisma.license.update({ where: { id: license.id }, data: { expiresAt: until } });
       }
-    } catch (err) {
-      console.error("Error handling trial_will_end:", err);
+      await pushPlan(license);
+
+      if (renewal && until.getTime() > Date.now()) {
+        const tierLabel = planLabel(license.tier);
+        await mail(`renewed/${invoice.id}`, await accountEmail(license), `FinalPing ${tierLabel}: Subscription Renewed`,
+          React.createElement(SubscriptionRenewed, { tierLabel, expiryFormatted: longDate(until) }));
+      }
+      console.log(`License ${license.licenseKey} paid until ${until.toISOString()}`);
     }
   }
 
-  // ── invoice.payment_failed — notify customer to update card ──────────────
-  if (event.type === "invoice.payment_failed") {
-    try {
-      const invoice = event.data.object as Stripe.Invoice;
-      const customerEmail = typeof invoice.customer_email === "string" ? invoice.customer_email : null;
-      if (!customerEmail) return NextResponse.json({ received: true });
+  // ── The subscription changed: cancelled for later, or kept after all ──────
+  // Cancelling in the billing portal leaves the subscription running until the
+  // period ends, and customer.subscription.deleted follows then. The date is
+  // written down now as well, so the plan ends on it even if that event is lost.
+  if (event.type === "customer.subscription.updated") {
+    const seen = event.data.object as Stripe.Subscription;
+    let license = await licenseForSubscription(stripe, seen.id);
+    if (!license || isOver(license)) return NextResponse.json({ received: true });
 
-      const email = customerEmail.toLowerCase().trim();
-      const attemptCount = invoice.attempt_count ?? 1;
+    // What Stripe says now, not what it said when this event was written.
+    const sub = await stripe.subscriptions.retrieve(seen.id);
+    const ends = endDate(sub);
+    if (ends && (sub.status === "active" || sub.status === "trialing")) {
+      if (!license.expiresAt || ends > license.expiresAt) {
+        license = await prisma.license.update({ where: { id: license.id }, data: { expiresAt: ends } });
+      }
+      await pushPlan(license);
 
-      const license = await licenseForSubscription(subscriptionIdFromInvoice(invoice));
-
-      const tierLabel = planLabel(license?.tier);
-
-      await resend.emails.send({
-        from: "FinalPing <noreply@finalpingapp.com>",
-        to: email,
-        subject: "Action required: your FinalPing payment failed",
-        react: React.createElement(PaymentFailed, { tierLabel, attemptCount }),
-      });
-
-      console.log(`Payment failed email sent to ${email} (attempt ${attemptCount})`);
-    } catch (err) {
-      console.error("Error handling invoice.payment_failed:", err);
+      const before = event.data.previous_attributes as Partial<Stripe.Subscription> | undefined;
+      const justCancelled = !!cancelsOn(seen) && !!before && ("cancel_at" in before || "cancel_at_period_end" in before);
+      if (justCancelled) {
+        await mail(`cancelled/${event.id}`, await accountEmail(license), "Your FinalPing plan is cancelled",
+          React.createElement(CancellationScheduled, { endsFormatted: longDate(ends), isTrial: sub.status === "trialing" }));
+      }
     }
+  }
+
+  // ── The subscription is over ──────────────────────────────────────────────
+  if (event.type === "customer.subscription.deleted") {
+    const subscription = event.data.object as Stripe.Subscription;
+    let license = await licenseForSubscription(stripe, subscription.id);
+    if (!license) {
+      console.error(`No licence matches the ended subscription ${subscription.id}`);
+      return NextResponse.json({ received: true });
+    }
+    if (license.status === "revoked") return NextResponse.json({ received: true });
+
+    const endedAt = subscription.ended_at ? new Date(subscription.ended_at * 1000) : new Date();
+    if (license.status !== "expired") {
+      license = await prisma.license.update({ where: { id: license.id }, data: { status: "expired", expiresAt: endedAt } });
+    }
+    await pushEnd(license);
+
+    await mail(`ended/${subscription.id}`, await accountEmail(license), "Your FinalPing subscription has ended",
+      React.createElement(SubscriptionCancelled, { tierLabel: planLabel(license.tier), expiredFormatted: longDate(endedAt) }));
+    console.log(`License ended: ${license.licenseKey}`);
+  }
+
+  // ── The trial ends in three days ──────────────────────────────────────────
+  if (event.type === "customer.subscription.trial_will_end") {
+    const subscription = event.data.object as Stripe.Subscription;
+    const license = await licenseForSubscription(stripe, subscription.id);
+    const sub = license ? await stripe.subscriptions.retrieve(subscription.id) : null;
+    // Someone who has already cancelled is not about to be charged.
+    if (license && sub?.status === "trialing" && sub.trial_end && !cancelsOn(sub)) {
+      const trialEndFormatted = longDate(new Date(sub.trial_end * 1000));
+      await mail(`trial-ending/${sub.id}`, await accountEmail(license), `Your FinalPing trial ends on ${trialEndFormatted}`,
+        React.createElement(TrialEndingSoon, { trialEndFormatted, price: priceOf(sub) ?? `${usd(PLAN.monthly)} a month` }));
+    }
+  }
+
+  // ── A payment failed ──────────────────────────────────────────────────────
+  // Stripe tries the card again over the following days. A card refused while
+  // buying (subscription_create) is shown by Checkout itself.
+  if (event.type === "invoice.payment_failed") {
+    const invoice = event.data.object as Stripe.Invoice;
+    if (invoice.billing_reason === "subscription_create") return NextResponse.json({ received: true });
+
+    const subscriptionId = subscriptionIdFromInvoice(invoice);
+    let license = await licenseForSubscription(stripe, subscriptionId);
+    if (!license || isOver(license)) return NextResponse.json({ received: true });
+
+    // This event can arrive after the retry that worked.
+    const sub = await stripe.subscriptions.retrieve(subscriptionId!);
+    if (sub.status !== "past_due" && sub.status !== "unpaid") return NextResponse.json({ received: true });
+
+    // A plan that has never been renewed has no date yet. What was paid for
+    // ends where the unpaid period starts.
+    if (!license.expiresAt && invoice.billing_reason === "subscription_cycle") {
+      const starts = sub.items.data.map((i) => i.current_period_start).filter((n) => typeof n === "number");
+      if (starts.length) {
+        license = await prisma.license.update({ where: { id: license.id }, data: { expiresAt: new Date(Math.min(...starts) * 1000) } });
+      }
+    }
+    await pushPlan(license);
+
+    const stops = license.expiresAt ? new Date(license.expiresAt.getTime() + LICENSE_GRACE_MS) : null;
+    await mail(`payment-failed/${invoice.id}/${invoice.attempt_count ?? 1}`, await accountEmail(license),
+      "Action required: your FinalPing payment failed",
+      React.createElement(PaymentFailed, {
+        tierLabel: planLabel(license.tier),
+        attemptCount: invoice.attempt_count ?? 1,
+        stopsFormatted: stops ? longDate(stops) : undefined,
+        stopped: !!stops && stops.getTime() < Date.now(),
+      }));
   }
 
   return NextResponse.json({ received: true });

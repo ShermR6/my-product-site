@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
+import { ownLicenses } from "@/lib/billing";
 
 export async function GET() {
   const session = await getServerSession(authOptions);
@@ -21,7 +22,7 @@ export async function GET() {
   }
 
   const licenses = await prisma.license.findMany({
-    where: { purchaseEmail: email, NOT: { status: "revoked" } },
+    where: { ...ownLicenses(email, user?.id ?? null), NOT: { status: "revoked" } },
     orderBy: { createdAt: "desc" },
   });
 

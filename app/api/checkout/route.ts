@@ -5,6 +5,7 @@ import Stripe from "stripe";
 import { computeShippingRates, type ShippingAddress } from "@/lib/shipping";
 import { PLAN, isPlanTier, type Billing } from "@/lib/plan";
 import { planLineItem } from "@/lib/planCheckout";
+import { accountBilling, whyNotSell } from "@/lib/billing";
 
 const stripe = new Stripe(process.env.STRIPE_SECRET_KEY!, {
   apiVersion: "2026-01-28.clover",
@@ -143,12 +144,16 @@ export async function POST(req: NextRequest) {
     if (isPlanTier(tier)) {
       const billing: Billing = billingIn === "yearly" || String(tier).endsWith("-yearly") ? "yearly" : "monthly";
       const meta = { tier: PLAN.tier, billing, email: session.user.email };
+      const existing = await accountBilling(stripe, session.user.email);
+      const refusal = await whyNotSell(session.user.email, existing);
+      if (refusal) return NextResponse.json({ error: refusal }, { status: 409 });
       const planSession = await stripe.checkout.sessions.create({
         mode: "subscription",
         line_items: [await planLineItem(stripe, billing)],
         success_url: `${process.env.NEXTAUTH_URL}/dashboard?tab=licenses&success=1&product=${PLAN.tier}`,
         cancel_url: `${process.env.NEXTAUTH_URL}/pricing?cancelled=1`,
-        customer_email: session.user.email,
+        // Someone coming back stays the same customer, with one billing page.
+        ...(existing.sameEmailCustomerId ? { customer: existing.sameEmailCustomerId } : { customer_email: session.user.email }),
         metadata: meta,
         allow_promotion_codes: true,
         subscription_data: { metadata: meta },
