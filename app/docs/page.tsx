@@ -153,7 +153,7 @@ const sections: Section[] = [
       },
       {
         q: "How do I get alerts on my own phone?",
-        a: "On the Organization page, switch on Text messages under My alerts, enter your mobile number with its country code, and save. Then press Test. You can limit it to certain aircraft or events, or mute it for a while. These come on top of the channels everyone shares, which are on the Integrations page.",
+        a: "On the Organization page, switch on Text messages under My alerts, enter your mobile number with its country code, and press Send code. Type in the 6-digit code we text you and your alerts go there. Press Test to try it. You can limit it to certain aircraft or events, or mute it for a while. These come on top of the channels everyone shares, which are on the Integrations page.",
       },
       {
         q: "I already had my own account. What happens to it when I join?",
@@ -205,7 +205,7 @@ const sections: Section[] = [
       },
       {
         q: "I'm not getting alerts in one channel.",
-        a: "On Integrations, check that the channel is switched on and use Send test. On the Alerts page, check that its boxes are ticked and that quiet hours aren't on at that time. For text messages, check the number includes the country code and that this month's texts aren't used up. For email, check your spam folder.",
+        a: "On Integrations, check that the channel is switched on and use Send test. On the Alerts page, check that its boxes are ticked and that quiet hours aren't on at that time. For text messages, check that the number is verified (nothing is texted to it until then) and that this month's texts aren't used up. For email, check your spam folder.",
       },
       {
         q: "My plan shows as expired but I just renewed.",

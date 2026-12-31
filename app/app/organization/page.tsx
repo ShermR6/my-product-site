@@ -14,6 +14,7 @@ import { api, errorText } from "../_lib/tracker";
 import { airportRings, eventLabel, ringKey } from "../_lib/format";
 import type { MyAlerts, Org, OrgInvite, OrgMember, OrgRole, SentInvite } from "../_lib/types";
 import { Btn, Card, Empty, Field, Modal, PageHead, Toggle } from "../_components/kit";
+import PhoneVerify from "../_components/PhoneVerify";
 import Activity from "./Activity";
 import RightNow from "./RightNow";
 import Schedule from "./Schedule";
@@ -375,6 +376,8 @@ function OwnAlerts({ onSaved }: { onSaved: () => Promise<void> }) {
   const [draft, setDraft] = useState<MyAlerts | null>(null);
   const [busy, setBusy] = useState(false);
   const [testing, setTesting] = useState<string | null>(null);
+  // Texts were switched on, but there is no verified number for them yet.
+  const [adding, setAdding] = useState(false);
   const [note, setNote] = useState<{ ok: boolean; text: string } | null>(null);
 
   useEffect(() => {
@@ -393,16 +396,35 @@ function OwnAlerts({ onSaved }: { onSaved: () => Promise<void> }) {
   const dirty = JSON.stringify(draft) !== JSON.stringify(saved);
   const toggled = (list: string[], x: string) => (list.includes(x) ? list.filter((y) => y !== x) : [...list, x]);
   const picked = draft.aircraft_ids ?? t.aircraft.map((a) => a.id);
+  const verified = !!draft.phone && draft.phone_verified !== false;
+  const texts = draft.sms_on || adding;
 
   async function save() {
     setBusy(true); setNote(null);
     try {
-      const { email, email_on, phone, sms_on, muted, aircraft_ids, off_types } = draft!;
-      const p = await api<MyAlerts>("org/my-alerts", { method: "PUT", body: { email, email_on, phone, sms_on, muted, aircraft_ids, off_types } });
+      // The number is not among them: verifying it is what saves it.
+      const { email, email_on, sms_on, muted, aircraft_ids, off_types } = draft!;
+      const p = await api<MyAlerts>("org/my-alerts", { method: "PUT", body: { email, email_on, sms_on, muted, aircraft_ids, off_types } });
       setSaved(p); setDraft(p); setNote({ ok: true, text: "Saved." });
       onSaved();
     } catch (e) { setNote({ ok: false, text: errorText(e) }); }
     finally { setBusy(false); }
+  }
+  function switchTexts(on: boolean) {
+    setNote(null);
+    setAdding(on && !verified);
+    setDraft({ ...draft!, sms_on: on && (verified || saved!.sms_on) });
+  }
+  /** The tracker has switched texts on for the new number. Other changes not saved yet stay as they are. */
+  async function phoneVerified() {
+    try {
+      const p = await api<MyAlerts>("org/my-alerts");
+      setSaved(p);
+      setDraft((d) => ({ ...(d ?? p), phone: p.phone, phone_verified: p.phone_verified, sms_on: p.sms_on }));
+      setAdding(false);
+      setNote({ ok: true, text: "Number verified. Your alert texts go there now." });
+      onSaved();
+    } catch (e) { setNote({ ok: false, text: errorText(e) }); }
   }
   async function test(channel: "email" | "sms") {
     setTesting(channel); setNote(null);
@@ -412,9 +434,6 @@ function OwnAlerts({ onSaved }: { onSaved: () => Promise<void> }) {
     } catch (e) { setNote({ ok: false, text: errorText(e) }); }
     finally { setTesting(null); }
   }
-  const testBtn = (channel: "email" | "sms", ready: boolean) => (
-    <Btn square style={{ height: 40 }} disabled={testing !== null || dirty || !ready} title={dirty ? "Save first" : undefined} onClick={() => test(channel)}>{testing === channel ? "Sending…" : "Test"}</Btn>
-  );
 
   return (
     <Card title="My alerts">
@@ -428,7 +447,7 @@ function OwnAlerts({ onSaved }: { onSaved: () => Promise<void> }) {
         {draft.email_on && (
           <div className="fa-own-to">
             <input className="fa-input" type="email" aria-label="My email address for alerts" value={draft.email} onChange={(e) => set({ email: e.target.value })} />
-            {testBtn("email", !!draft.email)}
+            <Btn square style={{ height: 40 }} disabled={testing !== null || dirty || !draft.email} title={dirty ? "Save first" : undefined} onClick={() => test("email")}>{testing === "email" ? "Sending…" : "Test"}</Btn>
           </div>
         )}
       </div>
@@ -436,19 +455,13 @@ function OwnAlerts({ onSaved }: { onSaved: () => Promise<void> }) {
       <div className="fa-own">
         <div className="fa-own-head">
           <span style={{ fontSize: 14, fontWeight: 600 }}>Text messages</span>
-          <Toggle label="Alerts to my phone" on={draft.sms_on} disabled={!draft.channels.includes("sms") && !draft.sms_on} onChange={(v) => set({ sms_on: v })} />
+          <Toggle label="Alerts to my phone" on={texts} disabled={!draft.channels.includes("sms") && !texts} onChange={switchTexts} />
         </div>
         {!draft.channels.includes("sms") && <p className="fa-note" style={{ marginTop: 6 }}>This plan doesn&apos;t include texts.</p>}
-        {draft.sms_on && (
-          <>
-            <div className="fa-own-to">
-              <input className="fa-input" type="tel" aria-label="My mobile number" placeholder="+19405551234" value={draft.phone ?? ""} onChange={(e) => set({ phone: e.target.value || null })} />
-              {testBtn("sms", !!draft.phone)}
-            </div>
-            <p className="fa-note" style={{ marginTop: 8 }}>
-              By saving you agree to get alert texts from FinalPing at this number. How many depends on the flying. Message and data rates may apply. Reply STOP to end them, HELP for help.
-            </p>
-          </>
+        {texts && (
+          <PhoneVerify at="org/my-alerts" phone={draft.phone} verified={verified} onVerified={phoneVerified}>
+            <Btn small disabled={testing !== null || dirty} title={dirty ? "Save first" : undefined} onClick={() => test("sms")}>{testing === "sms" ? "Sending…" : "Test"}</Btn>
+          </PhoneVerify>
         )}
       </div>
 

@@ -9,6 +9,7 @@ import { api, ApiError, errorText } from "../_lib/tracker";
 import { CHANNELS, channelLabel, clock, dayLabel, parseUtc, planOf } from "../_lib/format";
 import type { Integration } from "../_lib/types";
 import { Btn, Field, Modal, PageHead, Toggle } from "../_components/kit";
+import PhoneVerify from "../_components/PhoneVerify";
 
 type FieldSpec = { key: string; label: string; placeholder: string; hint?: string; secret?: boolean; optional?: boolean; check?: (v: string) => string | null };
 
@@ -25,11 +26,8 @@ const SPECS: Record<string, { blurb: string; fields: FieldSpec[] }> = {
     fields: [{ key: "to_email", label: "Send to", placeholder: "you@example.com",
       check: (v) => (/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v) ? null : "Enter one email address.") }],
   },
-  sms: {
-    blurb: "A text message to your phone.",
-    fields: [{ key: "to_phone", label: "Mobile number", placeholder: "+19405551234", hint: "Include the country code, like +1 for the US.",
-      check: (v) => (/^\+[1-9]\d{7,14}$/.test(v.replace(/[\s().-]/g, "")) ? null : "Enter the number with its country code, like +19405551234.") }],
-  },
+  // Its one field, the number, has to be verified: see PhoneVerify.
+  sms: { blurb: "A text message to your phone.", fields: [] },
   slack: {
     blurb: "Post into any channel in your workspace.",
     fields: [{ key: "webhook_url", label: "Incoming webhook URL", placeholder: "https://hooks.slack.com/services/…", secret: true, check: isUrl }],
@@ -98,7 +96,7 @@ export default function IntegrationsPage() {
 
   const weekAgo = t.now - 7 * 86400000;
   function stats(type: string) {
-    let ok = 0, total = 0;
+    let ok = 0, total = 0, held = 0;
     let last: Date | null = null;
     for (const n of t.recent) {
       if (n.integration_type !== type) continue;
@@ -108,8 +106,10 @@ export default function IntegrationsPage() {
       if (at.getTime() < weekAgo) continue;
       total += 1;
       if (["sent", "success"].includes(String(n.status).toLowerCase())) ok += 1;
+      // Not sent, because the number isn't verified.
+      if (n.status === "unverified") held += 1;
     }
-    return { ok, total, last };
+    return { ok, total, held, last };
   }
 
   async function test(i: Integration) {
@@ -152,6 +152,7 @@ export default function IntegrationsPage() {
           {connected.map((i) => {
             const s = stats(i.type);
             const failed = s.total - s.ok;
+            const unverified = i.verified === false;
             const note = notes[i.id];
             return (
               <section key={i.id} className="fa-card">
@@ -160,20 +161,24 @@ export default function IntegrationsPage() {
                   <div style={{ flex: 1, minWidth: 0 }}>
                     <div style={{ fontSize: 15, fontWeight: 600 }}>{channelLabel(i.type)}</div>
                     <div className="fa-note" style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{i.enabled ? summary(i) || "Connected" : "Paused"}</div>
+                    {unverified && <div className="fa-note" style={{ color: "var(--warn)", fontWeight: 600 }}>Not verified</div>}
                   </div>
                   <Toggle on={i.enabled} label={`${channelLabel(i.type)} alerts`} onChange={(on) => setEnabled(i, on)} />
                 </div>
                 <div style={{ marginTop: 14 }}>
                   <div className="fa-kv">
                     <span>Delivered this week</span>
-                    <span className="mono" style={failed ? { color: "var(--warn)" } : undefined}>{s.total ? `${s.ok} / ${s.total}${failed ? ` · ${failed} failed` : ""}` : "—"}</span>
+                    <span className="mono" style={failed ? { color: "var(--warn)" } : undefined}>{s.total ? `${s.ok} / ${s.total}${failed ? ` · ${failed} ${failed === s.held ? "not sent" : "failed"}` : ""}` : "—"}</span>
                   </div>
                   <div className="fa-kv"><span>Last alert</span><span className="mono">{s.last ? `${clock(s.last)} ${dayLabel(s.last).toLowerCase()}` : "None yet"}</span></div>
                   {i.type === "sms" && sms && <SmsUsage {...sms} />}
                 </div>
+                {unverified && <p className="fa-note" style={{ marginTop: 10 }}>No alerts are texted to this number until it is verified.</p>}
                 {note && <div className={note.ok ? "fa-ok" : "fa-error"} role="status" style={{ marginTop: 10 }}>{note.text}</div>}
                 <div style={{ display: "flex", gap: 8, justifyContent: "flex-end", marginTop: 14 }}>
-                  <Btn small disabled={testing !== null || !i.enabled} onClick={() => test(i)}>{testing === i.id ? "Sending…" : "Send test"}</Btn>
+                  {unverified
+                    ? <Btn small variant="primary" onClick={() => setEdit({ type: i.type, existing: i })}>Verify</Btn>
+                    : <Btn small disabled={testing !== null || !i.enabled} onClick={() => test(i)}>{testing === i.id ? "Sending…" : "Send test"}</Btn>}
                   <Btn small onClick={() => setEdit({ type: i.type, existing: i })}>Manage</Btn>
                 </div>
               </section>
@@ -260,14 +265,13 @@ function IntegrationModal({ type, existing, onClose, onDone }: { type: string; e
     const config: Record<string, string> = {};
     for (const f of spec.fields) {
       const raw = (values[f.key] ?? "").trim();
-      const v = f.key === "to_phone" ? raw.replace(/[\s().-]/g, "") : raw;
-      if (!v) {
+      if (!raw) {
         if (f.optional) continue;
         setErr(`${f.label} is needed.`); return;
       }
-      const problem = f.check?.(v);
+      const problem = f.check?.(raw);
       if (problem) { setErr(problem); return; }
-      config[f.key] = v;
+      config[f.key] = raw;
     }
     setBusy(true);
     try {
@@ -299,6 +303,21 @@ function IntegrationModal({ type, existing, onClose, onDone }: { type: string; e
         <div className="fa-modal-actions">
           <Btn onClick={() => setConfirm(false)} disabled={busy}>Keep it</Btn>
           <Btn variant="danger" onClick={remove} disabled={busy}>{busy ? "Removing…" : "Disconnect"}</Btn>
+        </div>
+      </Modal>
+    );
+  }
+
+  if (type === "sms") {
+    return (
+      <Modal title={existing ? "Manage SMS" : "Connect SMS"} sub={spec.blurb} onClose={onClose}>
+        {/* The right code connects the channel, or moves it to the new number. */}
+        <PhoneVerify at="integrations" phone={existing?.config?.to_phone ? String(existing.config.to_phone) : null}
+          verified={!!existing && existing.verified !== false} onVerified={onDone} />
+        {err && <div className="fa-error" role="alert">{err}</div>}
+        <div className="fa-modal-actions" style={{ justifyContent: "space-between" }}>
+          <span>{existing && <Btn variant="danger" onClick={() => setConfirm(true)} disabled={busy}>Disconnect</Btn>}</span>
+          <Btn onClick={onClose} disabled={busy}>Close</Btn>
         </div>
       </Modal>
     );

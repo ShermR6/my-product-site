@@ -33,7 +33,7 @@ export default function Setup({ org, onRename }: { org: Org; onRename: () => voi
     }]),
     { title: "Fill in the schedule", why: "So everyone knows who is working.", done: !!org.has_schedule, act: <Btn small onClick={() => goTo("org-schedule")}>Add shifts</Btn> },
     { title: "Choose your own alerts", why: "Sent to your phone or email.", done: !!me && (me.email_on || me.sms_on), act: <Btn small onClick={() => goTo("org-my-alerts")}>Choose</Btn> },
-    { title: "Connect a channel", why: "Discord, Slack or another everyone shares.", done: t.integrations.some((i) => i.enabled), act: <Link className="fa-btn small" href="/app/integrations">Connect</Link> },
+    { title: "Connect a channel", why: "Discord, Slack or another everyone shares.", done: t.integrations.some((i) => i.enabled && i.verified !== false), act: <Link className="fa-btn small" href="/app/integrations">Connect</Link> },
   ];
   const done = steps.filter((s) => s.done).length;
   if (done === steps.length) return null;

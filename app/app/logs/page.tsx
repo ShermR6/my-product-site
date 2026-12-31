@@ -36,7 +36,9 @@ type Alert = { key: string; at: Date; tail: string; type: string; message: strin
 /** Who answered the alert by texting ACK. */
 type Ack = { by: string; at: Date | null };
 /** One delivery. `to` is the person, for alerts on somebody's own phone or email; null for a shared channel. */
-type Send = { channel: string; to: string | null; ok: boolean };
+type Send = { channel: string; to: string | null; ok: boolean; unverified: boolean };
+/** Not sent, because the phone number had not been verified. */
+const unverified = (n: NotificationLog) => n.status === "unverified";
 type Flight = { key: string; tail: string; alerts: Alert[] };
 type Day = { key: string; title: string; alerts: Alert[] };
 
@@ -56,7 +58,7 @@ function alertsOf(rows: NotificationLog[]): Alert[] {
     }
     if (!a.ack && n.acked_by) a.ack = { by: n.acked_by, at: parseUtc(n.acked_at) };
     const to = n.recipient ?? null;
-    if (!a.sends.some((x) => x.channel === n.integration_type && x.to === to)) a.sends.push({ channel: n.integration_type, to, ok: delivered(n) });
+    if (!a.sends.some((x) => x.channel === n.integration_type && x.to === to)) a.sends.push({ channel: n.integration_type, to, ok: delivered(n), unverified: unverified(n) });
   }
   return out;
 }
@@ -161,9 +163,9 @@ function Sends({ sends, ack }: { sends: Send[]; ack: Ack | null }) {
   return (
     <span className="fa-log-sends">
       {sends.filter((x) => !x.to).map((x) => (
-        <span key={x.channel} className={`fa-log-send${x.ok ? "" : " failed"}`} title={`${channelLabel(x.channel)}: ${x.ok ? "delivered" : "failed"}`}>
+        <span key={x.channel} className={`fa-log-send${x.ok ? "" : " failed"}`} title={`${channelLabel(x.channel)}: ${x.ok ? "delivered" : x.unverified ? "not sent, the number isn't verified" : "failed"}`}>
           <ChannelIcon type={x.channel} size={15} />
-          {x.ok ? <Check size={13} aria-label="delivered" /> : <><CircleAlert size={13} aria-hidden="true" />Failed</>}
+          {x.ok ? <Check size={13} aria-label="delivered" /> : <><CircleAlert size={13} aria-hidden="true" />{x.unverified ? "Not verified" : "Failed"}</>}
         </span>
       ))}
       {people.length > 0 && (
@@ -172,8 +174,8 @@ function Sends({ sends, ack }: { sends: Send[]; ack: Ack | null }) {
         </span>
       )}
       {sends.filter((x) => x.to && !x.ok).map((x) => (
-        <span key={`${x.channel}|${x.to}`} className="fa-log-send failed" title={`${channelLabel(x.channel)} to ${x.to}: failed`}>
-          <ChannelIcon type={x.channel} size={15} /><CircleAlert size={13} aria-hidden="true" />{x.to}
+        <span key={`${x.channel}|${x.to}`} className="fa-log-send failed" title={`${channelLabel(x.channel)} to ${x.to}: ${x.unverified ? "not sent, their number isn't verified" : "failed"}`}>
+          <ChannelIcon type={x.channel} size={15} /><CircleAlert size={13} aria-hidden="true" />{x.to}{x.unverified && ": not verified"}
         </span>
       ))}
       {ack && (
@@ -269,7 +271,7 @@ export default function LogsPageView() {
         ["Time", "Aircraft", "Event", "Channel", "Sent to", "Status", "Acknowledged by", "Message"].map(csvCell).join(","),
         ...all.map((n) => [
           parseUtc(n.sent_at)?.toISOString() ?? n.sent_at, n.aircraft_tail, eventLabel(n.alert_type), channelLabel(n.integration_type),
-          n.recipient ?? "", delivered(n) ? "Delivered" : "Failed", n.acked_by ?? "", n.message ?? "",
+          n.recipient ?? "", delivered(n) ? "Delivered" : unverified(n) ? "Not verified" : "Failed", n.acked_by ?? "", n.message ?? "",
         ].map(csvCell).join(",")),
       ];
       const url = URL.createObjectURL(new Blob(["﻿" + lines.join("\r\n")], { type: "text/csv;charset=utf-8" }));

@@ -513,6 +513,13 @@ b .fa-token, strong .fa-token, .fa-token:has(b, strong) { font-weight: 700; bord
 .fa-own { padding: 14px 0; border-top: 1px solid #1E1E1E; }
 .fa-own-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .fa-own-to { display: flex; gap: 10px; margin-top: 12px; }
+/* A phone number and its code (PhoneVerify) */
+.fa-phone { display: flex; flex-direction: column; gap: 10px; margin-top: 12px; }
+.fa-phone-row { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; }
+.fa-phone-row .fa-input { flex: 1; width: auto; min-width: 140px; }
+.fa-phone .fa-error { margin-top: 0; }
+.fa-phone-number { font-size: 14px; font-weight: 600; }
+.fa-phone-code { letter-spacing: 4px; }
 @media (max-width: 860px) {
   .fa-person { flex-wrap: wrap; }
   .fa-person-own { display: none; }
