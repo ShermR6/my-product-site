@@ -8,7 +8,7 @@
 // with each channel's logo, and only a failed delivery stands out.
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { CircleAlert, Check, CheckCheck, Download, PlaneLanding, PlaneTakeoff, Target, Users, X } from "lucide-react";
+import { CircleAlert, Check, CheckCheck, Download, PlaneLanding, PlaneTakeoff, Target, TriangleAlert, Users, X } from "lucide-react";
 import { useTracker } from "../_lib/store";
 import { api, errorText } from "../_lib/tracker";
 import { CHANNELS, channelLabel, clock, dayLabel, eventLabel, parseUtc } from "../_lib/format";
@@ -122,6 +122,7 @@ function flightSummary(f: Flight): { text: string; span: string } {
   else if (up) text = `Took off ${clock(up.at)}${inbound}`;
   else if (down) text = (rings.length ? `Inbound ${rings.join(", ")}, ` : "") + `landed ${clock(down.at)}`;
   else text = rings.length ? `Inbound: ${rings.join(", ")}, no landing logged` : eventLabel(neu.type);
+  if (f.alerts.some((a) => a.type === "emergency") && text !== eventLabel("emergency")) text += ", emergency squawk";
   const span = clock(old.at) === clock(neu.at) ? clock(old.at) : `${clock(old.at)}–${clock(neu.at)} · ${lasted(old.at, neu.at)}`;
   return { text, span };
 }
@@ -132,6 +133,7 @@ const EMOJI = /[\p{Extended_Pictographic}️‍]/gu;
  *  the text itself (without emoji) when a custom wording does not say them. */
 function detailOf(a: Alert): string {
   const m = a.message.replace(/\*\*/g, "");
+  if (a.type === "emergency") return m.replace(/\s*\n\s*/g, " ").trim();
   const eta = /ETA\s*~?\s*(\d+)\s*min/i.exec(m)?.[1];
   const alt = /Alt(?:itude)?\s*([\d,]+)\s*ft/i.exec(m)?.[1];
   const kt = /(\d+)\s*kts?\b/i.exec(m)?.[1];
@@ -143,11 +145,15 @@ function detailOf(a: Alert): string {
   return m.replace(EMOJI, "").replace(/\s*\n\s*/g, " · ").trim();
 }
 
+function EventIcon({ type }: { type: string }) {
+  const Icon = type === "landing" ? PlaneLanding : type === "takeoff" ? PlaneTakeoff : type === "emergency" ? TriangleAlert : Target;
+  return <Icon size={15} strokeWidth={1.9} aria-hidden="true" />;
+}
+
 function EventBadge({ type }: { type: string }) {
-  const Icon = type === "landing" ? PlaneLanding : type === "takeoff" ? PlaneTakeoff : Target;
   return (
-    <span className={`fa-log-event${type === "landing" || type === "takeoff" ? " strong" : ""}`}>
-      <Icon size={15} strokeWidth={1.9} aria-hidden="true" />{eventLabel(type)}
+    <span className={`fa-log-event${type === "landing" || type === "takeoff" || type === "emergency" ? " strong" : ""}`}>
+      <EventIcon type={type} />{eventLabel(type)}
     </span>
   );
 }
@@ -220,10 +226,7 @@ export default function LogsPageView() {
   const days = useMemo(() => (rows ? daysOf(alertsOf(rows)) : []), [rows]);
 
   const filters = useMemo(() => ({ aircraft, event, channel }), [aircraft, event, channel]);
-  const filterIcon = (type: string) => {
-    const Icon = type === "landing" ? PlaneLanding : type === "takeoff" ? PlaneTakeoff : Target;
-    return <Icon size={15} strokeWidth={1.9} aria-hidden="true" />;
-  };
+  const filterIcon = (type: string) => <EventIcon type={type} />;
 
   const load = useCallback(async (p: number, f: typeof filters, append: boolean) => {
     setBusy(true); setErr("");

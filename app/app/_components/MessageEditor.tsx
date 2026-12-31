@@ -17,9 +17,18 @@ export const MESSAGE_FIELDS: { key: string; label: string }[] = [
   { key: "altitude", label: "Altitude" },
   { key: "time", label: "Time" },
 ];
-const LABEL: Record<string, string> = { tail: "Tail number", ...Object.fromEntries(MESSAGE_FIELDS.map((f) => [f.key, f.label])) };
+/** An emergency squawk has a code and no runway or ETA. */
+export const EMERGENCY_FIELDS: { key: string; label: string }[] = [
+  { key: "tail_number", label: "Tail number" },
+  { key: "code", label: "Code" },
+  { key: "meaning", label: "What it means" },
+  { key: "where", label: "Where it is" },
+  ...MESSAGE_FIELDS.filter((f) => ["distance", "airport", "speed", "altitude", "time"].includes(f.key)),
+];
+const LABEL: Record<string, string> = { tail: "Tail number", ...Object.fromEntries([...EMERGENCY_FIELDS, ...MESSAGE_FIELDS].map((f) => [f.key, f.label])) };
 
-export const MESSAGE_FIELD_KEYS = new Set(Object.keys(LABEL));
+export const MESSAGE_FIELD_KEYS = new Set(["tail", ...MESSAGE_FIELDS.map((f) => f.key)]);
+export const EMERGENCY_FIELD_KEYS = new Set(["tail", ...EMERGENCY_FIELDS.map((f) => f.key)]);
 
 function token(key: string): HTMLElement {
   const el = document.createElement("span");
@@ -99,11 +108,12 @@ function serialize(root: HTMLElement): string {
 }
 
 export default function MessageEditor({
-  value, onChange, label,
+  value, onChange, label, fields = MESSAGE_FIELDS,
 }: {
   value: string;
   onChange: (next: string) => void;
   label: string;
+  fields?: { key: string; label: string }[];
 }) {
   const body = useRef<HTMLDivElement>(null);
   const shown = useRef<string | null>(null);
@@ -192,7 +202,7 @@ export default function MessageEditor({
           <Bold size={14} strokeWidth={2.6} aria-hidden="true" />
         </button>
         <span className="fa-note" style={{ fontSize: 11.5, margin: "0 2px 0 6px" }}>Insert</span>
-        {MESSAGE_FIELDS.map((f) => (
+        {fields.map((f) => (
           <button key={f.key} type="button" className="fa-chip selectable" onMouseDown={(e) => e.preventDefault()} onClick={() => insert(f.key)}>
             {f.label}
           </button>

@@ -76,8 +76,18 @@ export function ringKey(d: number): string {
 export function eventLabel(alertType: string): string {
   if (alertType === "landing") return "Landed";
   if (alertType === "takeoff") return "Took off";
+  if (alertType === "emergency") return "Emergency squawk";
   const m = /^(\d+(?:\.\d+)?)nm$/.exec(alertType);
   return m ? `Crossed ${m[1]} nm` : alertType;
+}
+
+/** What the emergency codes mean, as the alert says it. Keep in step with squawk.CODES. */
+const EMERGENCY: Record<string, string> = { "7500": "unlawful interference", "7600": "radio failure", "7700": "general emergency" };
+
+/** "Squawking 7700: general emergency" while the aircraft does, else null. */
+export function emergencyText(a: LiveAircraft | null | undefined): string | null {
+  const means = a?.emergency ? EMERGENCY[a.emergency] : undefined;
+  return means ? `Squawking ${a!.emergency}: ${means}` : null;
 }
 
 /** Rings for one aircraft, widest first: its own if set, else the airport's. */

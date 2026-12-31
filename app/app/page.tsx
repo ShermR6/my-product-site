@@ -15,6 +15,7 @@ import { alertOff, flightSteps, quietNow, ringCount, ringsOn } from "./_lib/step
 import { Card, PageHead, Tail } from "./_components/kit";
 import ApproachLadder from "./_components/ApproachLadder";
 import Plane3D from "./_components/Plane3D";
+import Squawk from "./_components/Squawk";
 import { paintOf, usePaints } from "./_lib/paint";
 import { mapPlanes } from "./_lib/mapPlanes";
 
@@ -137,6 +138,8 @@ export default function DashboardPage() {
           </>
         )}
       </PageHead>
+
+      {t.live.map((a) => <Squawk key={a.tail_number} a={a} tail />)}
 
       <div className="fa-split">
         <div className="fa-mapcard stack">

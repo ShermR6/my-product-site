@@ -13,7 +13,7 @@ import { Box, Crosshair, LocateFixed, Pause, Play, X } from "lucide-react";
 import { useTracker } from "../_lib/store";
 import { api } from "../_lib/tracker";
 import {
-  ago, clock, clockSeconds, dayLabel, etaText, eventLabel, nm, offsetNm, parseUtc, runwayFor, stageOf, STAGE_LABEL, whole,
+  ago, clock, clockSeconds, dayLabel, emergencyText, etaText, eventLabel, nm, offsetNm, parseUtc, runwayFor, stageOf, STAGE_LABEL, whole,
 } from "../_lib/format";
 import { flightSteps, quietNow, ringsOn, sendsTo } from "../_lib/steps";
 import type { FlightTrail, GroundRange, RecordedFlight, RecordedFlightDetail } from "../_lib/types";
@@ -22,6 +22,7 @@ import { Tail } from "../_components/kit";
 import ApproachLadder from "../_components/ApproachLadder";
 import type { MapCoverage, MapFlight, MapPlane } from "../_components/MapGL";
 import Plane3D from "../_components/Plane3D";
+import Squawk from "../_components/Squawk";
 import { ClaimRow, claimable } from "../_components/Claim";
 import { paintOf, usePaints } from "../_lib/paint";
 import { mapPlanes } from "../_lib/mapPlanes";
@@ -252,6 +253,8 @@ export default function LiveMapPage() {
             <button className="fa-icon-btn" aria-label="Close" onClick={() => setSelected(null)}><X size={16} aria-hidden="true" /></button>
           </div>
 
+          {!replay && <Squawk a={sel} />}
+
           {(replay || (sel && sel.latitude != null && sel.longitude != null)) && (
             <button className="fa-map-chip fa-follow" aria-pressed={follow} onClick={toggleFollow}
               title={follow ? "Stop following" : "Keep the map on this aircraft"}>
@@ -415,6 +418,7 @@ export default function LiveMapPage() {
                   <span className="fa-paint-dot" style={{ background: paintOf(a.tail_number, paints) }} />
                   <Tail>{a.tail_number}</Tail>
                 </span>
+                {emergencyText(lv) && <span className="fa-note" style={{ color: "var(--warn)", fontWeight: 600 }}>Squawking {lv!.emergency}</span>}
                 <span className="fa-note" style={{ color: hot ? "var(--accent)" : undefined }}>
                   {lv && !lv.on_ground ? `${nm(lv.distance_nm)} · ${STAGE_LABEL[stage!].toLowerCase()}` : stage ? STAGE_LABEL[stage] : "Not in view"}
                 </span>
@@ -427,8 +431,9 @@ export default function LiveMapPage() {
   );
 }
 
-function rank(lv: { on_ground: boolean | null; is_approaching: boolean } | undefined) {
+function rank(lv: { on_ground: boolean | null; is_approaching: boolean; emergency?: string | null } | undefined) {
   if (!lv) return 3;
+  if (lv.emergency) return -1;
   if (lv.on_ground) return 2;
   return lv.is_approaching ? 0 : 1;
 }

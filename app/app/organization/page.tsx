@@ -260,7 +260,7 @@ function Duty({ org, reload }: { org: Org; reload: () => Promise<void> }) {
             <span style={{ fontSize: 14, fontWeight: 600, display: "block" }}>Only people on duty get their own alerts</span>
             <span className="fa-note">
               {org.duty_only
-                ? "On duty means in their scheduled hours, or switched on here. When nobody is, only the shared channels get alerts."
+                ? "On duty means in their scheduled hours, or switched on here. When nobody is, only the shared channels get alerts. An emergency squawk still goes to everyone."
                 : "Off: everyone's own alerts arrive whether they're working or not. Switch on to follow the schedule."}
             </span>
           </span>

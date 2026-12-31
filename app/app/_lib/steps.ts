@@ -21,7 +21,7 @@ export const DEFAULT_RINGS = [10, 5, 2];
 
 /** Alerts that are not a step of a flight. One added here is offered in My alerts
  *  and the Logs filter, and never shows as a step. */
-const OTHER_ALERTS: string[] = [];
+const OTHER_ALERTS = ["emergency"];
 
 /** The channels alerts really go to: switched on, and in the plan. */
 function channelsOn(s: AlertSetup): Integration[] {
