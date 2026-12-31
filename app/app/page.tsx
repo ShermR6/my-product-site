@@ -16,6 +16,7 @@ import ApproachLadder, { ladderSteps } from "./_components/ApproachLadder";
 import Plane3D from "./_components/Plane3D";
 import { paintOf, usePaints } from "./_lib/paint";
 import { mapPlanes } from "./_lib/mapPlanes";
+import { DashboardOverdue } from "./flights/Overdue";
 
 // The same map as the Live Map screen, in a card.
 const MapGL = dynamic(() => import("./_components/MapGL"), {
@@ -135,6 +136,8 @@ export default function DashboardPage() {
         )}
       </PageHead>
 
+      <DashboardOverdue />
+
       <div className="fa-split">
         <div className="fa-mapcard stack">
           <div className="fa-mapcard-art">
@@ -181,7 +184,7 @@ export default function DashboardPage() {
             <div key={e.key} className="fa-row" style={{ alignItems: "flex-start", gap: 14, padding: "9px 0" }}>
               <span className="mono" style={{ width: 42, fontSize: 12, paddingTop: 1, color: i === 0 && lead?.tail_number === e.tail ? "var(--accent)" : "var(--faint)" }}>{clock(e.time)}</span>
               <div style={{ minWidth: 0 }}>
-                <div style={{ fontSize: 13.5 }}><span className="fa-paint-dot" style={{ background: paints[e.tail] ?? "var(--faint)", marginRight: 8 }} /><Tail>{e.tail}</Tail> {eventLabel(e.alertType).toLowerCase()}</div>
+                <div style={{ fontSize: 13.5 }}><span className="fa-paint-dot" style={{ background: paints[e.tail] ?? "var(--faint)", marginRight: 8 }} /><Tail>{e.tail}</Tail> {eventLabel(e.alertType, e.message).toLowerCase()}</div>
                 <div style={{ fontSize: 12, color: "var(--faint)" }}>
                   {e.channels.join(" · ")}
                   {e.failed.length > 0 && <span style={{ color: "var(--warn)" }}>{e.channels.length ? " · " : ""}{e.failed.join(", ")} failed</span>}

@@ -24,6 +24,7 @@ import Plane3D from "../_components/Plane3D";
 import { ClaimRow, claimable } from "../_components/Claim";
 import { paintOf, usePaints } from "../_lib/paint";
 import { mapPlanes } from "../_lib/mapPlanes";
+import { OverdueLine, useOverdue } from "../flights/Overdue";
 
 /** How often the picked aircraft's flight is loaded again. In between, the
  *  positions the page gets anyway are added to the end of it. */
@@ -63,6 +64,7 @@ export default function LiveMapPage() {
   const [fitSeq, setFitSeq] = useState(0);
   const [tilt, setTilt] = useState(false);
   const paints = usePaints();
+  const overdue = useOverdue();
   // The picked aircraft's whole flight, as the backend recorded it.
   const [loaded, setLoaded] = useState<(FlightTrail & { at: number }) | null>(null);
   // Replay: the picked aircraft's recorded flights, and the one being replayed.
@@ -242,6 +244,7 @@ export default function LiveMapPage() {
                   : <span className={`fa-pilltag ${selHot ? "live" : "dim"}`}>{selStage ? STAGE_LABEL[selStage] : "Not in view"}</span>}
               </div>
               <div className="fa-note" style={{ marginTop: 4 }}>{[selInfo?.friendly_name, selInfo?.aircraft_type].filter(Boolean).join(" · ") || "Tracked aircraft"}</div>
+              {!replay && <OverdueLine overdue={overdue} tail={selected} />}
             </div>
             <button className="fa-icon-btn" aria-label="Close" onClick={() => setSelected(null)}><X size={16} aria-hidden="true" /></button>
           </div>
@@ -411,6 +414,7 @@ export default function LiveMapPage() {
                 <span style={{ display: "flex", alignItems: "center", gap: 8 }}>
                   <span className="fa-paint-dot" style={{ background: paintOf(a.tail_number, paints) }} />
                   <Tail>{a.tail_number}</Tail>
+                  <OverdueLine overdue={overdue} tail={a.tail_number} short />
                 </span>
                 <span className="fa-note" style={{ color: hot ? "var(--accent)" : undefined }}>
                   {lv && !lv.on_ground ? `${nm(lv.distance_nm)} · ${STAGE_LABEL[stage!].toLowerCase()}` : stage ? STAGE_LABEL[stage] : "Not in view"}

@@ -320,6 +320,12 @@ b .fa-token, strong .fa-token, .fa-token:has(b, strong) { font-weight: 700; bord
 .fa-sheet a, .fa-sheet button { display: flex; width: 100%; align-items: center; gap: 12px; padding: 14px 12px; border-radius: 12px; border: none; background: transparent; font-size: 15px; font-weight: 500; text-align: left; cursor: pointer; }
 
 /* ── responsive ──────────────────────────────────────────────────────────── */
+/* Ten sections: the bar gives them the empty room around the logo and the airport. */
+@media (max-width: 1360px) {
+  .fa-brand, .fa-top-right { width: auto; }
+  .fa-top { gap: 14px; }
+  .fa-pill { padding: 7px 11px; }
+}
 @media (max-width: 1180px) {
   .fa-brand, .fa-top-right { width: auto; }
   .fa-top { gap: 14px; padding: 0 18px; }
@@ -529,4 +535,7 @@ b .fa-token, strong .fa-token, .fa-token:has(b, strong) { font-weight: 700; bord
 @media (min-width: 861px) and (max-width: 1020px) {
   .fa-brand span { display: none; }
   .fa-pill { padding: 7px 8px; font-size: 12px; }
+}
+@media (min-width: 861px) and (max-width: 940px) {
+  .fa-pill { padding: 7px 4px; }
 }

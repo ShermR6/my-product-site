@@ -22,6 +22,7 @@ const SECTIONS = [
   { href: "/app", label: "Dashboard" },
   { href: "/app/aircraft", label: "Aircraft" },
   { href: "/app/map", label: "Live Map" },
+  { href: "/app/flights", label: "Flights" },
   { href: "/app/airport", label: "Airport" },
   { href: "/app/alerts", label: "Alerts" },
   { href: "/app/integrations", label: "Integrations" },
@@ -458,7 +459,7 @@ function BottomTabs({ pathname }: { pathname: string }) {
     { href: "/app/aircraft", label: "Aircraft", icon: Plane },
     { href: "/app/alerts", label: "Alerts", icon: Bell },
   ];
-  const inMore = ["/app/airport", "/app/integrations", "/app/logs", "/app/ground-station", "/app/organization"].some((h) => isActive(pathname, h));
+  const inMore = ["/app/flights", "/app/airport", "/app/integrations", "/app/logs", "/app/ground-station", "/app/organization"].some((h) => isActive(pathname, h));
 
   return (
     <>
@@ -475,6 +476,7 @@ function BottomTabs({ pathname }: { pathname: string }) {
       {more && (
         <div className="fa-overlay fa-only-phone" style={{ alignItems: "flex-end", padding: 0, zIndex: 1400 }} onClick={() => setMore(false)}>
           <div className="fa-sheet" onClick={(e) => e.stopPropagation()}>
+            <Link href="/app/flights">Flights</Link>
             <Link href="/app/airport">Airport</Link>
             <Link href="/app/integrations">Integrations</Link>
             <Link href="/app/logs">Logs</Link>

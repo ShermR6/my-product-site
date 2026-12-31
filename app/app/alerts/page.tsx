@@ -70,6 +70,7 @@ export default function AlertsPage() {
     }));
     rows.push({ type: "landing", label: "Landed", hint: "Wheels down at your airport" });
     rows.push({ type: "takeoff", label: "Took off", hint: "Departed your airport" });
+    rows.push({ type: "overdue", label: "Overdue", hint: "Not back by the end of its flight. Sent in quiet hours too" });
     return rows;
   }, [rings, savedRings]);
 
@@ -433,7 +434,7 @@ export default function AlertsPage() {
           <div className="fa-label">When this happens</div>
           <select className="fa-input" value={editType} aria-label="Event to edit"
             onChange={(e) => { setEditing(e.target.value); setTextDirty(false); setMsgNote(null); }}>
-            {events.map((ev) => <option key={ev.type} value={ev.type}>{ev.label}</option>)}
+            {events.filter((ev) => ev.type !== "overdue").map((ev) => <option key={ev.type} value={ev.type}>{ev.label}</option>)}
           </select>
 
           {!editable ? (

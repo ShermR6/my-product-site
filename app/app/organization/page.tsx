@@ -384,7 +384,7 @@ function OwnAlerts({ onSaved }: { onSaved: () => Promise<void> }) {
   // Every event that can happen: the airport's rings, any aircraft's own, and landing and takeoff.
   const events = useMemo(() => {
     const rings = new Set([...airportRings(t.airport), ...t.aircraft.flatMap((a) => (a.alert_distances ?? []).map(Number))].filter((n) => n > 0));
-    return [...[...rings].sort((a, b) => b - a).map(ringKey), "landing", "takeoff"];
+    return [...[...rings].sort((a, b) => b - a).map(ringKey), "landing", "takeoff", "overdue"];
   }, [t.airport, t.aircraft]);
 
   if (!draft || !saved) return <Card title="My alerts">{note ? <p className="fa-error" role="alert">{note.text}</p> : <p className="fa-note">Loading…</p>}</Card>;

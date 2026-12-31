@@ -73,9 +73,11 @@ export function ringKey(d: number): string {
   return `${Number.isInteger(d) ? d : d}nm`;
 }
 
-export function eventLabel(alertType: string): string {
+export function eventLabel(alertType: string, message = ""): string {
   if (alertType === "landing") return "Landed";
   if (alertType === "takeoff") return "Took off";
+  // The same type says that it came back.
+  if (alertType === "overdue") return / is back /.test(message) ? "Back after being overdue" : "Overdue";
   const m = /^(\d+(?:\.\d+)?)nm$/.exec(alertType);
   return m ? `Crossed ${m[1]} nm` : alertType;
 }
@@ -209,6 +211,7 @@ export type AlertEvent = {
   time: Date;
   tail: string;
   alertType: string;
+  message: string;
   channels: string[];
   failed: string[];
 };
@@ -222,7 +225,7 @@ export function groupEvents(logs: NotificationLog[]): AlertEvent[] {
     const key = `${n.aircraft_tail}|${n.alert_type}|${Math.floor(t.getTime() / 120000)}`;
     let e = map.get(key);
     if (!e) {
-      e = { key, time: t, tail: n.aircraft_tail, alertType: n.alert_type, channels: [], failed: [] };
+      e = { key, time: t, tail: n.aircraft_tail, alertType: n.alert_type, message: n.message ?? "", channels: [], failed: [] };
       map.set(key, e);
     }
     const ok = ["sent", "success", "acked_sms"].includes(String(n.status).toLowerCase());

@@ -8,7 +8,7 @@
 // with each channel's logo, and only a failed delivery stands out.
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { CircleAlert, Check, CheckCheck, Download, PlaneLanding, PlaneTakeoff, Target, Users, X } from "lucide-react";
+import { CircleAlert, Check, CheckCheck, ClockAlert, Download, PlaneLanding, PlaneTakeoff, Target, Users, X } from "lucide-react";
 import { useTracker } from "../_lib/store";
 import { api, errorText } from "../_lib/tracker";
 import { airportRings, CHANNELS, channelLabel, clock, dayLabel, eventLabel, parseUtc, ringKey } from "../_lib/format";
@@ -143,7 +143,7 @@ function detailOf(a: Alert): string {
 }
 
 function EventBadge({ type }: { type: string }) {
-  const Icon = type === "landing" ? PlaneLanding : type === "takeoff" ? PlaneTakeoff : Target;
+  const Icon = type === "landing" ? PlaneLanding : type === "takeoff" ? PlaneTakeoff : type === "overdue" ? ClockAlert : Target;
   return (
     <span className={`fa-log-event${type === "landing" || type === "takeoff" ? " strong" : ""}`}>
       <Icon size={15} strokeWidth={1.9} aria-hidden="true" />{eventLabel(type)}
@@ -220,7 +220,7 @@ export default function LogsPageView() {
 
   const filters = useMemo(() => ({ aircraft, event, channel }), [aircraft, event, channel]);
   const filterIcon = (type: string) => {
-    const Icon = type === "landing" ? PlaneLanding : type === "takeoff" ? PlaneTakeoff : Target;
+    const Icon = type === "landing" ? PlaneLanding : type === "takeoff" ? PlaneTakeoff : type === "overdue" ? ClockAlert : Target;
     return <Icon size={15} strokeWidth={1.9} aria-hidden="true" />;
   };
 
@@ -248,7 +248,7 @@ export default function LogsPageView() {
   // Choices for the filters: what is tracked now, plus anything in the recent history.
   const tails = useMemo(() => [...new Set([...t.aircraft.map((a) => a.tail_number), ...t.recent.map((n) => n.aircraft_tail)])].sort(), [t.aircraft, t.recent]);
   const eventTypes = useMemo(
-    () => [...new Set([...airportRings(t.airport).map(ringKey), "landing", "takeoff", ...t.recent.map((n) => n.alert_type)])],
+    () => [...new Set([...airportRings(t.airport).map(ringKey), "landing", "takeoff", "overdue", ...t.recent.map((n) => n.alert_type)])],
     [t.airport, t.recent]
   );
   const channelTypes = useMemo(

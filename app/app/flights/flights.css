@@ -1,0 +1,68 @@
+/* The Flights page. The month, and the pickers in its windows, are the staff
+   schedule's (organization/schedule.css). */
+.fl-bar { display: flex; align-items: center; flex-wrap: wrap; gap: 10px 14px; }
+.fl-date { margin: 0; flex: 1 1 200px; min-width: 0; font-size: 18px; font-weight: 600; letter-spacing: -0.3px; }
+.fl-pick { width: 150px; height: 34px; padding: 0 12px; color-scheme: dark; }
+
+/* the day: a row per aircraft */
+.fl-grid { margin-top: 14px; transition: opacity 0.15s; }
+:is(.fl-grid, .fl-agenda)[data-stale] { opacity: 0.5; }
+.fl-hours, .fl-row { display: grid; grid-template-columns: 112px minmax(0, 1fr); }
+.fl-hours > div { position: relative; height: 26px; }
+.fl-hours > div > span { position: absolute; top: 4px; padding-left: 5px; font-family: var(--mono); font-size: 11px; color: var(--faint); }
+.fl-hours .fl-now-time { padding: 0 5px; border-radius: 4px; background: var(--accent); color: #0A0A0A; font-weight: 600; transform: translateX(-50%); z-index: 1; }
+.fl-row { border-top: 1px solid #1E1E1E; }
+.fl-tail { display: flex; flex-direction: column; justify-content: center; min-width: 0; }
+.fl-track {
+  position: relative; border-right: 1px solid #1E1E1E;
+  background: linear-gradient(to right, #1E1E1E 1px, transparent 1px) 0 0 / calc(100% / var(--hours)) 100%;
+}
+.fl-slot { position: absolute; inset: 0; width: 100%; padding: 0; border: 0; background: none; cursor: pointer; }
+.fl-slot:hover { background: rgba(255, 255, 255, 0.025); }
+.fl-ghost { position: absolute; top: 5px; bottom: 5px; display: flex; align-items: center; gap: 4px; padding: 0 8px; border-radius: 7px; border: 1px dashed var(--border-strong); background: var(--panel); color: var(--muted); font-family: var(--mono); font-size: 11.5px; pointer-events: none; }
+.fl-now { position: absolute; top: 0; bottom: 0; width: 2px; margin-left: -1px; background: var(--accent); pointer-events: none; z-index: 2; }
+.fl-block {
+  position: absolute; z-index: 1; min-width: 26px; padding: 4px 6px; overflow: hidden;
+  display: flex; flex-direction: column; justify-content: center;
+  border: 1px solid transparent; border-radius: 7px; background: #262626; color: var(--text);
+  font-size: 12px; line-height: 15.5px; text-align: left; white-space: nowrap; cursor: pointer;
+}
+.fl-block:hover:not(:disabled) { background: #343434; }
+.fl-block > span { overflow: hidden; text-overflow: ellipsis; }
+.fl-who { font-weight: 600; }
+.fl-times { font-size: 11px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.fl-status { font-size: 11.5px; font-weight: 500; color: var(--muted); }
+/* The word says it; the color only helps. */
+[data-status="out"] > .fl-status { color: var(--accent); }
+[data-status="overdue"] > .fl-status { color: var(--warn); font-weight: 600; }
+.fl-block[data-status="overdue"] { background: #3A2F12; border-color: rgba(251, 191, 36, 0.5); }
+.fl-block[data-status="back"] { background: #1B1B1B; border-color: #262626; }
+.fl-block[data-status="back"] > .fl-who { color: var(--muted); }
+.fl-block[data-status="not_seen"] { background: #161616; border: 1px dashed #3A3A3A; }
+.fl-chip[data-status="overdue"] .fs-chip-time { color: var(--warn); font-weight: 600; }
+.fl-chip[data-status="out"] .fs-chip-time { color: var(--accent); }
+
+/* the day on a phone: a list */
+.fl-agenda { display: none; margin-top: 6px; }
+.fl-group h3 { margin: 14px 0 2px; font-size: 12.5px; font-weight: 600; color: var(--muted); }
+.fl-item { width: 100%; min-height: 56px; padding: 9px 0; display: flex; align-items: center; gap: 12px; border: 0; border-top: 1px solid #1E1E1E; background: none; font-size: 14px; text-align: left; cursor: pointer; }
+.fl-item-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; overflow-wrap: anywhere; }
+.fl-item > .fl-status { flex: none; font-size: 13px; }
+:is(.fl-slot, .fl-block, .fl-item):focus-visible { outline: 2px solid var(--text); outline-offset: -2px; }
+
+/* below the schedule */
+.fl-seg { flex-wrap: wrap; border-radius: 18px; }
+.fl-text { display: flex; flex-direction: column; gap: 10px; font-size: 13px; line-height: 1.55; color: var(--muted); }
+.fl-text strong { color: var(--text); }
+.fl-cal { display: flex; align-items: flex-start; flex-wrap: wrap; gap: 10px 14px; padding: 12px 0; }
+.fl-help { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 6px; font-size: 12.5px; line-height: 1.5; color: var(--muted); }
+.fl-help strong { color: var(--text-2); font-weight: 600; }
+.fl-examples { margin: 6px 0 0; padding-left: 18px; font-size: 13px; color: var(--text-2); overflow-wrap: anywhere; }
+
+@media (max-width: 860px) {
+  .fl-grid { display: none; }
+  .fl-agenda { display: block; }
+  .fl-date { flex-basis: 100%; }
+  .fl-pick { flex: 1 1 132px; min-width: 132px; height: 40px; }
+  .fl-seg button { min-height: 36px; }
+}

@@ -36,6 +36,11 @@ export function sentence(a: OrgActivity): string | null {
     case "schedule_changed":
       if (own) return `${who} changed ${a.you ? "your" : "their"} own working hours`;
       return `${who} changed ${a.about ? `${a.about}'s ` : ""}working hours`;
+    case "flight_added": return `${who} added a flight${a.tail ? ` with ${a.tail}` : ""}${a.about && !own ? ` for ${a.about}` : ""}`;
+    case "flight_changed": return `${who} changed ${a.about && !own ? `${a.about}'s` : "a"} flight${a.tail ? ` with ${a.tail}` : ""}`;
+    case "flight_cancelled": return `${who} deleted ${a.about && !own ? `${a.about}'s` : "a"} flight${a.tail ? ` with ${a.tail}` : ""}`;
+    case "calendar_added": return `${who} linked the calendar ${a.about ?? ""}`;
+    case "calendar_removed": return `${who} removed the calendar ${a.about ?? ""}`;
     case "renamed": return a.about ? `${who} named the organization ${a.about}` : `${who} removed the organization's name`;
     default: return null;
   }
