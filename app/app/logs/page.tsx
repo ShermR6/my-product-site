@@ -8,7 +8,7 @@
 // with each channel's logo, and only a failed delivery stands out.
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { CircleAlert, Check, CheckCheck, Download, PlaneLanding, PlaneTakeoff, Target, TriangleAlert, Users, X } from "lucide-react";
+import { CircleAlert, Check, CheckCheck, ClockAlert, Download, PlaneLanding, PlaneTakeoff, Target, TriangleAlert, Users, X } from "lucide-react";
 import { useTracker } from "../_lib/store";
 import { api, errorText } from "../_lib/tracker";
 import { CHANNELS, channelLabel, clock, dayLabel, eventLabel, parseUtc } from "../_lib/format";
@@ -148,7 +148,7 @@ function detailOf(a: Alert): string {
 }
 
 function EventIcon({ type }: { type: string }) {
-  const Icon = type === "landing" ? PlaneLanding : type === "takeoff" ? PlaneTakeoff : type === "emergency" ? TriangleAlert : Target;
+  const Icon = type === "landing" ? PlaneLanding : type === "takeoff" ? PlaneTakeoff : type === "emergency" ? TriangleAlert : type === "overdue" ? ClockAlert : Target;
   return <Icon size={15} strokeWidth={1.9} aria-hidden="true" />;
 }
 

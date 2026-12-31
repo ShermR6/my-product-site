@@ -78,6 +78,7 @@ export default function AlertsPage() {
     rows.push({ type: "landing", label: "Landed", hint: "Wheels down at your airport" });
     rows.push({ type: "takeoff", label: "Took off", hint: "Departed your airport" });
     rows.push({ type: "emergency", label: "Emergency squawk", hint: "7500, 7600 or 7700, wherever it is. Also sent in quiet hours" });
+    rows.push({ type: "overdue", label: "Overdue", hint: "Not back by the end of its flight. Sent in quiet hours too" });
     return rows;
   }, [rings, savedRings, t.aircraft]);
 
@@ -448,7 +449,7 @@ export default function AlertsPage() {
               <QuietBar on={quiet.on} start={quiet.start} end={quiet.end} />
               {quietLine && <p className="fa-note" style={{ marginTop: 12 }}>{quietLine}</p>}
               {quiet.on && quiet.start === quiet.end && <p className="fa-note" role="status" style={{ marginTop: 12 }}>The start and end are the same, so no alerts are held.</p>}
-              <p className="fa-note" style={{ marginTop: 12 }}>An emergency squawk is still sent.</p>
+              <p className="fa-note" style={{ marginTop: 12 }}>Emergency squawks and overdue aircraft are still sent.</p>
             </>
           )}
         </Card>
@@ -457,7 +458,7 @@ export default function AlertsPage() {
           <div className="fa-label">When this happens</div>
           <select className="fa-input" value={editType} aria-label="Event to edit"
             onChange={(e) => { setEditing(e.target.value); setTextDirty(false); setMsgNote(null); }}>
-            {events.map((ev) => <option key={ev.type} value={ev.type}>{ev.label}</option>)}
+            {events.filter((ev) => ev.type !== "overdue").map((ev) => <option key={ev.type} value={ev.type}>{ev.label}</option>)}
           </select>
 
           {!editable ? (

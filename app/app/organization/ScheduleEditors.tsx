@@ -12,7 +12,7 @@ import {
   firstToChange, lastToChange, longDate, overnight, repeatText, SUNDAY_FIRST, WEEKDAYS, weekdayOf,
 } from "./ScheduleTime";
 
-function useSave(done: () => void) {
+export function useSave(done: () => void) {
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
   const run = async (save: () => Promise<unknown>) => {

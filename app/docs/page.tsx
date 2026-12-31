@@ -85,7 +85,7 @@ const sections: Section[] = [
       },
       {
         q: "What alerts are there?",
-        a: "One alert each time a tracked aircraft crosses one of your distance rings on the way in (new accounts start with 10, 5 and 2 nm), plus Landed and Took off. Add or remove rings on the Alerts page. Landings and takeoffs are reported every time, including every lap of the pattern. There is also an alert when one of your aircraft squawks 7500, 7600 or 7700, wherever it is. It depends on a receiver hearing the aircraft, so it can come late or not at all: never rely on it for safety.",
+        a: "One alert each time a tracked aircraft crosses one of your distance rings on the way in (new accounts start with 10, 5 and 2 nm), plus Landed and Took off. Add or remove rings on the Alerts page. Landings and takeoffs are reported every time, including every lap of the pattern. There is also an alert when one of your aircraft squawks 7500, 7600 or 7700, wherever it is. It depends on a receiver hearing the aircraft, so it can come late or not at all: never rely on it for safety. And there is one when an aircraft is overdue, see below.",
       },
       {
         q: "How often can a ring alert for the same aircraft?",
@@ -100,8 +100,16 @@ const sections: Section[] = [
         a: "On the Alerts page, pick an alert under Message and edit it. Insert fields that are filled in when the alert is sent: tail number, distance, ETA, runway, airport, speed, altitude and time. The preview shows how it will read.",
       },
       {
+        q: "How does the flight schedule work, and when is an aircraft overdue?",
+        a: "On the Flights page, book an aircraft with a start and an end. The end is when it is due back. Members book their own flights; an admin can book anyone's. If the aircraft was seen leaving and is not back when its flight ends, FinalPing sends an Overdue alert saying where it is or when it was last heard, and another once it is back. An admin can have it wait 15, 30 or 60 minutes. An aircraft that was never seen leaving gets no alert. If FinalPing missed the landing, open the flight and press Mark as back. This is a reminder, not flight following: it does not replace a flight plan.",
+      },
+      {
+        q: "Can I use the schedule I already have?",
+        a: "Yes, if your scheduling app or calendar gives you an iCal (ICS) link. An admin pastes it on the Flights page under Calendars. Events that name one of your tail numbers become flights, or you can link a calendar to one aircraft. It is read about every 15 minutes, and changes are made in the app it came from.",
+      },
+      {
         q: "What are quiet hours?",
-        a: "A time window each day when no alerts are sent (for example 23:00 to 06:00). Set it on the Alerts page, in your own local time. Someone in another time zone sees the same window in theirs. Alerts from that time are not sent later. An emergency squawk is always sent. It can be switched off without losing the times.",
+        a: "A time window each day when no alerts are sent (for example 23:00 to 06:00). Set it on the Alerts page, in your own local time. Someone in another time zone sees the same window in theirs. Alerts from that time are not sent later. Emergency squawks and overdue aircraft are always sent. It can be switched off without losing the times.",
       },
       {
         q: "How do I set up a Discord webhook?",
