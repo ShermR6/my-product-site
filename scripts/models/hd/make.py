@@ -12,7 +12,7 @@ cfgp = os.path.join(HERE, "aircraft", id + ".json"); cfg = json.load(open(cfgp, 
 if "--tex" not in a:
     r = subprocess.run([BL, "-b", "--python-exit-code", "1", "--python", os.path.join(HERE, "build.py"), "--", cfgp, SRC, WORK], capture_output=True, text=True, errors="replace")
     if r.returncode: sys.exit("BLENDER FAILED\n" + "\n".join((r.stdout + r.stderr).splitlines()[-25:]))
-    print(re.findall(r"BUILT.*", r.stdout)[0])
+    print(*re.findall(r"(?:SMOOTHED|BUILT).*", r.stdout), sep="\n")
     q = subprocess.run(f'npx -y @gltf-transform/cli@4 quantize "{WORK}/raw.glb" "{OUT}/{id}.glb" --quantize-position 16 --quantize-normal 10 --quantize-texcoord 14', shell=True, capture_output=True, text=True, errors="replace")
     if q.returncode: sys.exit(q.stdout + q.stderr)
 buf = open(f"{OUT}/{id}.glb", "rb").read(); doc = json.loads(buf[20:20 + int.from_bytes(buf[12:16], "little")])

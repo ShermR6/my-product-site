@@ -8,6 +8,7 @@
 import * as T from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { Reflector } from "three/examples/jsm/objects/Reflector.js";
+import { camera3d } from "./camera3d";
 import { hasHd, hdVersion } from "./hdList";
 
 type Lettering = (tail: string) => { tex: T.CanvasTexture; aspect: number };
@@ -15,21 +16,29 @@ export type HdModel = { group: T.Group; paint: T.Color; setTail: (t: string) => 
 type Vec3 = [number, number, number];
 /** A stripe: from `front` to `aft` along X, centred on height `y`, `h` half as thick. */
 type Band = { front: number; aft: number; y: number; h: number; z0: number; z1: number };
+/**
+ * The paint scheme seen from the side: filled shapes, later ones on top, as SVG
+ * paths in (distance behind x = 0, height). Painted within `zmax` of the
+ * centreline, and on the wheel covers, which are everything below `wheels`.
+ * Behind `aft`, and further out than `wing`, only upright surfaces take it, so
+ * the tailplane and the wing roots stay white.
+ */
+type Livery = { shapes: ["main" | "deep" | "grey" | "white", string][]; zmax: number; aft: number; wing?: number; wheels?: number };
 /** Where the paint and lights go on one aircraft; see scripts/models/hd/README.md. */
 type Spec = {
   tex: { n: string; normal: boolean }[];
   paint: {
     levels?: [number, number];
-    stripe?: { front: number; aft: number; y: number; bow?: number; slope?: number; peak?: number; h: number; zmax: number };
-    reg?: { x: number; y: number; h: number; w: number; zmax: number };
+    livery?: Livery;
+    /** `ink` white when it sits on a coloured band; `slant` leans the letters forward. */
+    reg?: { x: number; y: number; h: number; w: number; zmax: number; ink?: "white"; slant?: number };
     spinner?: { x: number; y: number; z: number; r: number }[];
-    fin?: { front: number; y: number; h: number; ymin: number; zmax: number };
-    tips?: { z: number; x: number; sweep: number };
+    tips?: { z: number };
     bands?: Band[];
   };
   lights: { left?: Vec3; right?: Vec3; tail?: Vec3; beacon?: Vec3; landing?: Vec3[] };
 };
-type Assets = { id: string; spec: Spec; meshes: { part: string; geo: T.BufferGeometry; at: T.Vector3; k: number }[]; tex: Record<string, T.Texture>; shared: Map<string, T.Material> };
+type Assets = { id: string; spec: Spec; meshes: { part: string; geo: T.BufferGeometry; at: T.Vector3; k: number }[]; tex: Record<string, T.Texture>; livery: T.Texture | null; shared: Map<string, T.Material> };
 
 const READY = new Map<string, Assets | null>(); // null: could not be used
 const LOADING = new Map<string, Promise<boolean>>();
@@ -83,7 +92,28 @@ async function fetchAssets(dir: string, id: string): Promise<Assets> {
     meshes.push({ part: (o.material as T.Material).name, geo: o.geometry, at, k: k.x });
   });
   if (!meshes.some((m) => m.part.startsWith("paint"))) throw new Error("not a detailed model");
-  return { id, spec, meshes, tex, shared: new Map() };
+  return { id, spec, meshes, tex, livery: liveryTexture(spec.paint.livery), shared: new Map() };
+}
+
+// The part of the side view the paint scheme covers, and its size in pixels.
+const LIV = { x: -2.7, y: -1.4, w: 9.6, h: 3.4, px: 2048, py: 725 };
+/** Draw the scheme as a mask: red is the aircraft's colour, green its dark shade, blue grey. */
+function liveryTexture(l?: Livery): T.Texture | null {
+  if (!l) return null;
+  const c = document.createElement("canvas"), k = LIV.px / LIV.w;
+  c.width = LIV.px;
+  c.height = LIV.py;
+  const g = c.getContext("2d")!;
+  g.fillStyle = "#000";
+  g.fillRect(0, 0, c.width, c.height);
+  g.setTransform(k, 0, 0, -k, -LIV.x * k, c.height + LIV.y * k);
+  for (const [ink, d] of l.shapes) {
+    g.fillStyle = { main: "#f00", deep: "#0f0", grey: "#00f", white: "#000" }[ink];
+    g.fill(new Path2D(d));
+  }
+  const t = new T.CanvasTexture(c);
+  t.anisotropy = 8;
+  return t;
 }
 
 const S = T.DoubleSide;
@@ -103,7 +133,7 @@ function partMaterial(a: Assets, part: string): T.Material {
   else if (role === "dark") m = new T.MeshStandardMaterial({ color: 0x0c0c0d, roughness: 0.6, ...ao });
   else if (role === "tyre") m = new T.MeshStandardMaterial({ map, color: map ? 0xffffff : 0x141414, roughness: 0.8, ...bump, ...ao });
   // The cabin is lit a little from within.
-  else if (role === "interior") m = new T.MeshStandardMaterial({ map, color, emissive: map ? 0xfff1de : color, emissiveMap: map, emissiveIntensity: 0.16, roughness: 0.8, ...ao });
+  else if (role === "interior") m = new T.MeshStandardMaterial({ map, color, emissive: map ? 0xfff1de : color, emissiveMap: map, emissiveIntensity: 0.26, roughness: 0.8, ...ao });
   else m = new T.MeshStandardMaterial({ map, color, roughness: 0.42, metalness: 0.25, ...ao });
   a.shared.set(part, m);
   return m;
@@ -124,45 +154,34 @@ function glassMaterial(): T.Material {
   return glass;
 }
 
-/** The shader lines that paint one aircraft, from its settings. X runs backwards from the nose, as stripes do. */
-function paintCode({ levels, stripe: s, reg, spinner, fin, tips, bands }: Spec["paint"]): string {
+/** The shader lines that paint one aircraft, from its settings. X runs backwards from the nose, as the scheme does. */
+function paintCode({ levels, livery: l, reg, spinner, tips, bands }: Spec["paint"]): string {
   const f = (n: number) => { const t = String(Number(n.toFixed(5))); return /[.e]/.test(t) ? t : `${t}.0`; };
-  const put = (color: string, amount: string) => `diffuseColor.rgb = mix(diffuseColor.rgb, ${color}, ${amount});`;
-  const out = [`diffuseColor.rgb = vec3(0.94, 0.95, 0.96) * smoothstep(${f(levels?.[0] ?? 0.02)}, ${f(levels?.[1] ?? 0.36)}, dot(diffuseColor.rgb, vec3(0.3333)));`];
-  if (s) {
-    const k = s.h / 0.055, a = -s.front, b = -s.aft, t0 = (b - a) * 0.24, t1 = (b - a) * 0.32, p = f(-(s.peak ?? 0));
-    out.push(
-      `if (abs(vAt.z) < ${f(s.zmax)}) {`,
-      `  float c = ${f(s.y)} - ${f(s.bow ?? 0)} * (X - ${p}) * (X - ${p}) + ${f(s.slope ?? 0)} * (X - ${p});`,
-      put("uPaint", `side * stripe(X, Y, c, ${f(s.h)}, ${f(a)}, ${f(b)}, ${f(t0)}, ${f(t1)})`),
-      put("deep", `side * stripe(X, Y, c - ${f(0.088 * k)}, ${f(0.018 * k)}, ${f(a + 0.25)}, ${f(b - 0.15)}, ${f(t0 * 0.8)}, ${f(t1 * 0.85)})`),
-      put("uPaint", `side * stripe(X, Y, c - ${f(0.13 * k)}, ${f(0.01 * k)}, ${f(a + 0.45)}, ${f(b - 0.3)}, ${f(t0 * 0.7)}, ${f(t1 * 0.75)})`),
-      "}",
-    );
-  }
-  if (fin) {
-    const k = fin.h / 0.085, x = -fin.front;
-    const line = (c: string, dy: number, h: number, dx: number) => put(c, `side * stripe(X, Y, ${f(fin.y - dy * k)}, ${f(h * k)}, ${f(x - dx)}, 99.0, 0.7, 1.0)`);
-    out.push(`if (X > ${f(x - 0.25)} && Y > ${f(fin.ymin)} && abs(vAt.z) < ${f(fin.zmax)}) {`, line("uPaint", 0, 0.085, 0), line("deep", 0.13, 0.022, 0.1), line("uPaint", 0.185, 0.012, 0.15), "}");
-  }
-  if (tips) {
-    out.push(
-      `{ float tip = abs(vAt.z) - ${f(tips.z)} - (X - ${f(-tips.x)}) * ${f(tips.sweep)}, ta = max(fwidth(tip), 0.0008);`,
-      put("uPaint", "smoothstep(-ta, ta, tip)"),
-      put("deep", "1.0 - smoothstep(0.02 - ta, 0.02 + ta, abs(tip + 0.07))"), "}",
-    );
-  }
+  const put = (color: string, amount: string) => `coat = mix(coat, ${color}, ${amount});`;
+  const out = [`vec3 coat = vec3(0.94, 0.95, 0.96); float lines = smoothstep(${f(levels?.[0] ?? 0.02)}, ${f(levels?.[1] ?? 0.36)}, dot(diffuseColor.rgb, vec3(0.3333)));`];
+  if (l) out.push(
+    `if (abs(vAt.z) < ${f(l.zmax)}${l.wheels ? ` || Y < ${f(l.wheels)}` : ""}) {`,
+    `  vec2 q = vec2((X - ${f(LIV.x)}) / ${f(LIV.w)}, (Y - ${f(LIV.y)}) / ${f(LIV.h)});`,
+    `  vec2 dq = fwidth(q) * vec2(${f(LIV.px)}, ${f(LIV.py)});`,
+    "  // Closer than the mask's own pixels, tighten its edges so they stay crisp.",
+    "  vec3 k = clamp((texture2D(uLivery, q).rgb - 0.5) / clamp(max(dq.x, dq.y), 0.05, 1.0) + 0.5, 0.0, 1.0);",
+    `  if (X > ${f(l.aft)}${l.wing ? ` || (abs(vAt.z) > ${f(l.wing)} && Y > -0.9)` : ""}) k *= side;`,
+    `  ${put("uPaint", "k.r")} ${put("deep", "k.g")} ${put("vec3(0.25, 0.27, 0.30)", "k.b")}`,
+    "}",
+  );
+  if (tips) out.push(`{ float tip = abs(vAt.z) - ${f(tips.z)}, ta = max(fwidth(tip), 0.0008); ${put("uPaint", "smoothstep(-ta, ta, tip)")} }`);
   for (const b of bands ?? []) {
     const len = b.front - b.aft;
     out.push(`if (abs(vAt.z) > ${f(b.z0)} && abs(vAt.z) < ${f(b.z1)}) ${put("uPaint", `side * stripe(X, Y, ${f(b.y)}, ${f(b.h)}, ${f(-b.front)}, ${f(-b.aft)}, ${f(len * 0.35)}, ${f(len * 0.5)})`)}`);
   }
-  for (const c of spinner ?? []) out.push(`if (X < ${f(-c.x)} && length(vec2(Y - ${f(c.y)}, abs(vAt.z) - ${f(Math.abs(c.z))})) < ${f(c.r)}) diffuseColor.rgb = uPaint;`.replaceAll("- -", "+ "));
+  for (const c of spinner ?? []) out.push(`if (X < ${f(-c.x)} && length(vec2(Y - ${f(c.y)}, abs(vAt.z) - ${f(Math.abs(c.z))})) < ${f(c.r)}) coat = uPaint;`.replaceAll("- -", "+ "));
+  out.push("diffuseColor.rgb = coat * lines;");
   if (reg) out.push(
     `if (uReg.w > 0.0 && abs(vAt.z) < ${f(reg.zmax)} && side > 0.0) {`,
-    "  float s = (vAt.x - uReg.x) / (uReg.y - uReg.x), v = (Y - uReg.z) / uReg.w + 0.5;",
+    `  float v = (Y - uReg.z) / uReg.w + 0.5, s = (vAt.x - uReg.x - ${f(reg.slant ?? 0)} * (vAt.z > 0.0 ? 1.0 : -1.0) * (Y - uReg.z)) / (uReg.y - uReg.x);`,
     "  if (s > 0.0 && s < 1.0 && v > 0.0 && v < 1.0) {",
     "    float ink = texture2D(uRegTex, vec2(vAt.z > 0.0 ? s : 1.0 - s, v)).a;",
-    "    diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.012, 0.015, 0.022), ink);",
+    `    diffuseColor.rgb = mix(diffuseColor.rgb, ${reg.ink === "white" ? "vec3(0.94, 0.95, 0.96)" : "vec3(0.012, 0.015, 0.022)"}, ink);`,
     "  }", "}",
   );
   return out.join("\n").replaceAll("- -", "+ ");
@@ -181,12 +200,13 @@ function paintMaterial(a: Assets, m: Assets["meshes"][number], paint: T.Color, r
     sh.uniforms.uAt = { value: new T.Vector4(m.at.x, m.at.y, m.at.z, m.k) };
     sh.uniforms.uReg = reg.box;
     sh.uniforms.uRegTex = reg.tex;
+    sh.uniforms.uLivery = { value: a.livery };
     sh.vertexShader = sh.vertexShader
       .replace("#include <common>", "#include <common>\nuniform vec4 uAt;\nvarying vec3 vAt;\nvarying vec3 vObjN;")
       .replace("#include <begin_vertex>", "#include <begin_vertex>\nvAt = position * uAt.w + uAt.xyz;\nvObjN = normal;");
     sh.fragmentShader = sh.fragmentShader
       .replace("#include <common>", `#include <common>
-uniform vec3 uPaint; uniform vec4 uReg; uniform sampler2D uRegTex;
+uniform vec3 uPaint; uniform vec4 uReg; uniform sampler2D uRegTex; uniform sampler2D uLivery;
 varying vec3 vAt; varying vec3 vObjN;
 // A stripe centred on c, h half as thick, tapering to a point at both ends.
 float stripe(float x, float y, float c, float h, float x0, float x1, float t0, float t1) {
@@ -247,8 +267,8 @@ export function hdModel(id: string, hex: string, tail: string, letters: Letterin
 
 // ----- lighting -----
 
-/** A dark studio with long softboxes: what the paint and glass reflect. */
-export function studio(r: T.WebGLRenderer): T.WebGLRenderTarget {
+/** A dark studio with long softboxes: what the paint and glass reflect. `top` is the strength of the one overhead. */
+export function studio(r: T.WebGLRenderer, top = 11): T.WebGLRenderTarget {
   const s = new T.Scene();
   s.background = new T.Color(0x07080a);
   const box = (w: number, h: number, p: [number, number, number], k: number, c = 0xffffff) => {
@@ -257,7 +277,7 @@ export function studio(r: T.WebGLRenderer): T.WebGLRenderTarget {
     m.lookAt(0, 0, 0);
     s.add(m);
   };
-  box(14, 2.2, [0, 7, 1], 11);                    // overhead strip
+  box(14, 2.2, [0, 7, 1], top);                   // overhead strip
   box(7, 1.6, [-5, 2.6, 7], 7, 0xfff6ea);         // key, front left
   box(3, 5, [8, 2.5, 4], 3.5);                    // fill, front right
   box(12, 1.3, [0, 3, -8], 9, 0xe0eaff);          // cool rim behind
@@ -271,9 +291,9 @@ export function studio(r: T.WebGLRenderer): T.WebGLRenderTarget {
 }
 
 export function studioLights(s: T.Scene, shadows = false) {
-  const key = new T.DirectionalLight(0xfff8f0, shadows ? 1.35 : 1.3);
+  const key = new T.DirectionalLight(0xfff8f0, shadows ? 1.2 : 1.3);
   key.position.set(-4, 6, 6);
-  const rim = new T.DirectionalLight(0xe2ebfa, shadows ? 1.5 : 1.2);
+  const rim = new T.DirectionalLight(0xe2ebfa, shadows ? 0.55 : 1.2);
   rim.position.set(3, 5, -7);
   if (shadows) {
     key.castShadow = true;
@@ -287,7 +307,7 @@ export function studioLights(s: T.Scene, shadows = false) {
     key.shadow.radius = 5;
   }
   // Even light from all round, so white paint stays white on the shaded side.
-  s.add(key, rim, new T.HemisphereLight(0xffffff, 0xb4b8c0, shadows ? 0.6 : 1.3));
+  s.add(key, rim, new T.HemisphereLight(shadows ? 0x8a8f98 : 0xffffff, 0xb4b8c0, shadows ? 0.6 : 1.3));
 }
 
 // ----- the full-screen stage -----
@@ -360,8 +380,8 @@ void main(){
   gl_FragColor = vec4(col, 1.0);
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
-  // Fades into the backdrop (0x050608), so there is no horizon line.
-  gl_FragColor.rgb = mix(gl_FragColor.rgb + vec3(5.0, 6.0, 8.0) / 255.0, vec3(5.0, 6.0, 8.0) / 255.0, far);
+  // Fades into the backdrop, which camera3d adds, so there is no horizon line.
+  gl_FragColor.rgb *= 1.0 - far;
 }`,
     },
   });
@@ -378,13 +398,13 @@ function lights(on: T.Group, at: Spec["lights"]) {
   const c = document.createElement("canvas");
   c.width = c.height = 128;
   const g = c.getContext("2d")!, f = g.createRadialGradient(64, 64, 0, 64, 64, 64);
-  ([[0, 1], [0.05, 0.9], [0.14, 0.28], [0.4, 0.06], [1, 0]] as const).forEach(([at, a]) => f.addColorStop(at, `rgba(255,255,255,${a})`));
+  ([[0, 1], [0.04, 0.85], [0.09, 0.3], [0.18, 0.1], [0.35, 0.035], [0.6, 0.01], [1, 0]] as const).forEach(([at, a]) => f.addColorStop(at, `rgba(255,255,255,${a})`));
   g.fillStyle = f;
   g.fillRect(0, 0, 128, 128);
   const tex = new T.CanvasTexture(c);
   const glow = (color: number, size: number, p?: Vec3) => {
     if (!p) return [];
-    const m = new T.SpriteMaterial({ map: tex, color, blending: T.AdditiveBlending, depthWrite: false, transparent: true });
+    const m = new T.SpriteMaterial({ map: tex, color: new T.Color(color).multiplyScalar(2.5), blending: T.AdditiveBlending, depthWrite: false, transparent: true });
     const o = new T.Sprite(m);
     o.position.set(...p);
     o.scale.setScalar(size);
@@ -393,9 +413,9 @@ function lights(on: T.Group, at: Spec["lights"]) {
     return [m];
   };
   const all = [
-    ...glow(0xff2a1c, 0.55, at.left), ...glow(0x1cff6a, 0.55, at.right), ...glow(0xffffff, 0.4, at.tail),
+    ...glow(0xff2a1c, 0.38, at.left), ...glow(0x1cff6a, 0.38, at.right), ...glow(0xffffff, 0.34, at.tail),
   ];
-  const beacon = glow(0xff2014, 1.0, at.beacon);
+  const beacon = glow(0xff2014, 0.62, at.beacon);
   const land = (at.landing ?? []).flatMap((p) => glow(0xfff0d8, 1.35, p));
   return {
     /** Landing lights only shine forwards; the beacon flashes about once a second. */
@@ -418,16 +438,15 @@ export function mountStage(canvas: HTMLCanvasElement, o: { id: string; color: st
   const model = hdModel(o.id, o.color, o.tail, o.letters);
   if (!model) return null;
   let r: T.WebGLRenderer;
-  try { r = new T.WebGLRenderer({ canvas, antialias: true, powerPreference: "high-performance" }); } catch { model.dispose(); return null; }
+  try { r = new T.WebGLRenderer({ canvas, powerPreference: "high-performance" }); } catch { model.dispose(); return null; }
   const small = Math.min(window.innerWidth, window.innerHeight) < 700;
   r.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
-  r.toneMapping = T.NeutralToneMapping;
-  r.toneMappingExposure = 1.0;
   r.shadowMap.enabled = true;
   r.shadowMap.type = T.PCFShadowMap;
   const s = new T.Scene();
-  s.background = new T.Color(0x050608);
-  const env = studio(r);
+  s.background = new T.Color(0x000000);
+  const shoot = camera3d(r, !small, new T.Vector3(5, 6, 8).divideScalar(255));
+  const env = studio(r, 4.5); // softer than on the cards, so wings seen from above keep their shading
   s.environment = env.texture;
   s.environmentIntensity = 0.7;
   studioLights(s, true);
@@ -461,7 +480,7 @@ export function mountStage(canvas: HTMLCanvasElement, o: { id: string; color: st
     return true;
   };
   const touch = new Map<number, { x: number; y: number }>();
-  let gap = 0, raf = 0, last = performance.now();
+  let gap = 0, raf = 0, last = performance.now(), drawn = 0, slow = 0;
   const spread = () => { const [a, b] = [...touch.values()]; return Math.hypot(a.x - b.x, a.y - b.y); };
   const setZoom = (z: number) => { zoom = Math.min(1.3, Math.max(0.32, z)); };
   const down = (e: PointerEvent) => { touch.set(e.pointerId, { x: e.clientX, y: e.clientY }); canvas.setPointerCapture(e.pointerId); if (touch.size === 2) gap = spread(); };
@@ -489,7 +508,15 @@ export function mountStage(canvas: HTMLCanvasElement, o: { id: string; color: st
     if (!place()) return;
     table.rotation.y = turned.value = yaw;
     lamps.update(yaw, turnBy ? now : 0);
-    r.render(s, cam);
+    shoot.render(s, cam, cam.position.length() - 0.8);
+    // Under about 40 frames a second: first drop the costly effects, then some sharpness.
+    if (!o.view && document.hasFocus()) {
+      slow += dt > 0.026 ? 1 : 0;
+      if (++drawn === 45) {
+        if (slow > 25 && !shoot.lighter()) r.setPixelRatio(Math.min(r.getPixelRatio(), 1.25));
+        drawn = slow = 0;
+      }
+    }
   };
   frame();
   return {
@@ -505,6 +532,7 @@ export function mountStage(canvas: HTMLCanvasElement, o: { id: string; color: st
         if (x instanceof T.Mesh && !x.geometry.userData.shared) { x.geometry.dispose(); (x.material as T.Material).dispose(); }
       });
       lamps.dispose();
+      shoot.dispose();
       model.dispose();
       env.dispose();
       r.dispose();

@@ -3,7 +3,7 @@ Run by make.py; not on its own. Coordinates while loading: x aft, y right, z up 
 import bpy, sys, os, re, math, json, time
 import numpy as np
 from mathutils import Matrix, Euler
-sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); import ac
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); import ac, refine
 cfgp, src, work = sys.argv[sys.argv.index("--") + 1:][:3]
 cfg = json.load(open(cfgp, encoding="utf8")); root = os.path.join(src, cfg["root"])
 SPAN, CX, FLOOR = 11.32, 1.975, -1.37       # every aircraft is drawn at this size, in this place
@@ -51,6 +51,15 @@ def join(L, name):
     if len(L) > 1: bpy.ops.object.join()
     o = bpy.context.object; o.name = name; return o
 isglass = lambda o: any(m.name == "glass" for m in o.data.materials)
+# Round off what is seen from outside. "sharp" in the settings lists parts to leave as they are.
+was = now = 0
+for o in objs:
+    kinds = {m.name.split("~")[0] for m in o.data.materials}
+    if o.modifiers or not kinds & {"paint", "glass", "tyre", "metal"} or (cfg.get("sharp") and re.search(cfg["sharp"], o.name)): continue
+    a, b = refine.smooth(o); was += a; now += b
+print("SMOOTHED", was, "->", now)
+if cfg.get("seal", 0.01):
+    dm = bpy.data.materials.get("dark") or bpy.data.materials.new("dark"); dm.use_nodes = True; objs += refine.seals([o for o in objs if isglass(o)], cfg.get("seal", 0.01), dm)
 G = [o for o in objs if isglass(o)]; S = join([o for o in objs if not isglass(o)], "solid"); G = join(G, "glass") if G else None
 S.data.uv_layers.new(name="ao"); S.data.uv_layers.active = S.data.uv_layers["ao"]
 bpy.ops.object.select_all(action="DESELECT"); S.select_set(True); bpy.context.view_layer.objects.active = S
