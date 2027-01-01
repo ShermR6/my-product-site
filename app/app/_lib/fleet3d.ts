@@ -12,6 +12,7 @@ import * as T from "three";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
 import { toCreasedNormals } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import type { Family } from "./paint";
+import { hdModel, hdReady, loadHd, studio as hdStudio, studioLights } from "./hd3d";
 
 const PI = Math.PI;
 const TAU = PI * 2;
@@ -135,6 +136,8 @@ export type Model = {
   setTail?: (tail: string) => void;
   /** True for a model loaded from a file. */
   real?: boolean;
+  /** True for the detailed version, which has its own lighting. */
+  hd?: boolean;
   /** Materials made for this one model, to free with it. */
   own?: Mat[];
   /** Anything else to free with it (the registration's texture). */
@@ -441,7 +444,7 @@ function registrationArea(parts: Part[], z: Zones): Reg | null {
 }
 
 /** The registration in dark block letters on a transparent canvas. */
-function registrationTexture(tail: string): { tex: T.CanvasTexture; aspect: number } {
+export function registrationTexture(tail: string): { tex: T.CanvasTexture; aspect: number } {
   const text = tail.trim().toUpperCase().slice(0, 8);
   const c = document.createElement("canvas");
   const ctx = c.getContext("2d")!;
@@ -591,6 +594,7 @@ const BW = 1400;
 const BH = 900;
 let R: T.WebGLRenderer | null = null;
 let scene: T.Scene | null = null;
+let hdScene: T.Scene | null = null; // the detailed models have their own lighting
 let failed = false;
 
 function renderer(): T.WebGLRenderer | null {
@@ -618,15 +622,41 @@ function renderer(): T.WebGLRenderer | null {
   return R;
 }
 
+/** The detailed model, sized to fill the same frame as the others. */
+function detailed(id: string, hex: string, tail: string): Model | null {
+  const hd = hdModel(id, hex, tail, registrationTexture);
+  if (!hd) return null;
+  if (!hdScene && R) {
+    hdScene = new T.Scene();
+    hdScene.environment = hdStudio(R).texture;
+    hdScene.environmentIntensity = 0.6;
+    studioLights(hdScene);
+  }
+  const box = new T.Box3().setFromObject(hd.group);
+  const size = box.getSize(new T.Vector3()), c = box.getCenter(new T.Vector3());
+  hd.group.position.set(-c.x, -c.y, -c.z);
+  const fit = new T.Group();
+  fit.add(hd.group);
+  fit.scale.setScalar(2.2 / Math.max(size.x, size.z));
+  const tilt = new T.Group();
+  tilt.add(fit);
+  const pivot = new T.Group();
+  pivot.add(tilt);
+  const accent = new T.MeshStandardMaterial();
+  accent.color = hd.paint; // setColor changes this colour, which the paint reads
+  return { pivot, tilt, accent, rotors: [], real: true, hd: true, setTail: hd.setTail, cleanup: hd.dispose };
+}
+
 function draw(model: Model, cam: T.Camera, w: number, h: number, ctx: CanvasRenderingContext2D) {
-  if (!R || !scene) return;
-  scene.add(model.pivot);
+  const in3d = model.hd ? hdScene : scene;
+  if (!R || !in3d) return;
+  in3d.add(model.pivot);
   R.setViewport(0, 0, w, h);
   R.setScissor(0, 0, w, h);
   R.setScissorTest(true);
   R.clear();
-  R.render(scene, cam);
-  scene.remove(model.pivot);
+  R.render(in3d, cam);
+  in3d.remove(model.pivot);
   ctx.clearRect(0, 0, w, h);
   ctx.drawImage(R.domElement, 0, BH - h, w, h, 0, 0, w, h);
 }
@@ -691,7 +721,7 @@ export function mount(canvas: HTMLCanvasElement, o: ViewOptions): ViewHandle | n
   let color = o.color;
   let tail = o.tail ?? "";
   const make = () => {
-    const m = makeModel(o.family, o.model, color, false, tail, true);
+    const m = (hdReady(o.model?.id) && detailed(o.model!.id, color, tail)) || makeModel(o.family, o.model, color, false, tail, true);
     m.tilt.rotation.z = 0.05;
     return m;
   };
@@ -716,15 +746,16 @@ export function mount(canvas: HTMLCanvasElement, o: ViewOptions): ViewHandle | n
   views.add(v);
   if (!raf) raf = requestAnimationFrame(frame);
   // Start with the built-in shape and change to the real model when its file arrives.
-  if (o.model && !v.model.real) {
-    void loadReal(o.model).then((ok) => {
-      if (!ok || !views.has(v)) return;
-      const old = v.model;
-      v.model = make();
-      destroyModel(old);
-      v.dirty = true;
-    });
-  }
+  const swap = (ok: boolean) => {
+    if (!ok || !views.has(v) || v.model.hd) return;
+    const old = v.model;
+    v.model = make();
+    destroyModel(old);
+    v.dirty = true;
+  };
+  if (o.model && !v.model.real) void loadReal(o.model).then(swap);
+  // Then the detailed one, for the types that have it.
+  if (o.model && !v.model.hd) void loadHd(o.model.id).then(swap);
   return {
     setColor(hex) { color = hex; v.model.accent.color.set(hex); v.dirty = true; },
     setTail(t) { tail = t; v.model.setTail?.(t); v.dirty = true; },

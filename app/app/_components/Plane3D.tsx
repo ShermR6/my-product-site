@@ -4,9 +4,14 @@
 // The 3D code loads on demand, so screens that never show a model don't pay
 // for it. Without WebGL the box just keeps its soft glow.
 
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
+import dynamic from "next/dynamic";
+import { Maximize2 } from "lucide-react";
 import { FAMILY_LABEL, familyOf, modelOf } from "../_lib/paint";
+import { hasHd } from "../_lib/hdList";
 import type { ViewHandle } from "../_lib/fleet3d";
+
+const Stage3D = dynamic(() => import("./Stage3D"), { ssr: false });
 
 export default function Plane3D({
   type, color, tail, height = 160, speed, start, tag = true, className = "",
@@ -30,6 +35,7 @@ export default function Plane3D({
   // an aircraft added) changes its starting angle, and that alone must not
   // tear the model down and build it again.
   const motion = useRef({ speed, start });
+  const [big, setBig] = useState(false);
   const family = familyOf(type);
   const real = modelOf(type);
   const modelId = real?.id ?? "";
@@ -69,6 +75,12 @@ export default function Plane3D({
     <div className={`fa-vp ${className}`} style={{ height, ["--paint" as string]: color }}>
       <canvas ref={canvas} role="img" aria-label={`3D model of ${tail}: ${label}. Drag to turn it.`} />
       {tag && <span className="fa-vp-tag">{label}</span>}
+      {hasHd(modelId) && (
+        <button type="button" className="fa-vp-big" onClick={(e) => { e.preventDefault(); e.stopPropagation(); setBig(true); }} aria-label={`View ${tail} full screen`} title="View full screen">
+          <Maximize2 size={15} aria-hidden="true" />
+        </button>
+      )}
+      {big && <Stage3D id={modelId} label={label} color={color} tail={tail} reg={reg} onClose={() => setBig(false)} />}
     </div>
   );
 }
