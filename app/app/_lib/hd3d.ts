@@ -448,7 +448,8 @@ export function mountStage(canvas: HTMLCanvasElement, o: { id: string; color: st
 
   const cam = new T.PerspectiveCamera(30, 1, 0.1, 80);
   let yaw = o.view?.yaw ?? 3.8, lift = o.view?.lift ?? 0.085, zoom = o.view?.zoom ?? 1;
-  const turnBy = o.view || window.matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : 0.0016;
+  // Radians a second (a turn a minute), so a fast screen doesn't spin it faster.
+  const turnBy = o.view || window.matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : (Math.PI * 2) / 60;
   const place = () => {
     const w = canvas.clientWidth, h = canvas.clientHeight;
     if (w < 2 || h < 2) return false;
@@ -460,7 +461,7 @@ export function mountStage(canvas: HTMLCanvasElement, o: { id: string; color: st
     return true;
   };
   const touch = new Map<number, { x: number; y: number }>();
-  let gap = 0, raf = 0;
+  let gap = 0, raf = 0, last = performance.now();
   const spread = () => { const [a, b] = [...touch.values()]; return Math.hypot(a.x - b.x, a.y - b.y); };
   const setZoom = (z: number) => { zoom = Math.min(1.3, Math.max(0.32, z)); };
   const down = (e: PointerEvent) => { touch.set(e.pointerId, { x: e.clientX, y: e.clientY }); canvas.setPointerCapture(e.pointerId); if (touch.size === 2) gap = spread(); };
@@ -482,10 +483,12 @@ export function mountStage(canvas: HTMLCanvasElement, o: { id: string; color: st
   canvas.addEventListener("wheel", wheel, { passive: false });
   const frame = () => {
     raf = requestAnimationFrame(frame);
-    if (!touch.size) yaw += turnBy;
+    const now = performance.now(), dt = Math.min(now - last, 100) / 1000;
+    last = now;
+    if (!touch.size) yaw += turnBy * dt;
     if (!place()) return;
     table.rotation.y = turned.value = yaw;
-    lamps.update(yaw, turnBy ? performance.now() : 0);
+    lamps.update(yaw, turnBy ? now : 0);
     r.render(s, cam);
   };
   frame();

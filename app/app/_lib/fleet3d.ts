@@ -668,7 +668,7 @@ export type ViewHandle = { setColor: (hex: string) => void; setTail: (tail: stri
 
 type View = {
   canvas: HTMLCanvasElement; ctx: CanvasRenderingContext2D; model: Model; cam: T.PerspectiveCamera;
-  ang: number; speed: number; drag: boolean; dirty: boolean; off: () => void;
+  ang: number; /** Radians a second. */ speed: number; /** When it was last drawn, ms. */ last: number; drag: boolean; dirty: boolean; off: () => void;
   /** Whether the camera has been placed. A new camera starts at the origin,
    *  inside the model, and a view mounted on a canvas that already had its
    *  size never saw a size change to place it: a zoomed-in close-up or an
@@ -677,17 +677,18 @@ type View = {
 };
 const views = new Set<View>();
 let raf = 0;
-let tick = 0;
+/** One turn a minute. In radians a second, not per frame: on a 300 Hz screen per-frame steps spun five times too fast. */
+const TURN = (Math.PI * 2) / 60;
+/** About 30 frames a second is plenty for a slow turn; dragging gets every frame. */
+const STEP_MS = 1000 / 31;
 const still = () => typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
-function frame() {
+function frame(now: number) {
   raf = views.size ? requestAnimationFrame(frame) : 0;
-  tick++;
   const calm = still();
   const dpr = Math.min(window.devicePixelRatio || 1, 2);
   for (const v of views) {
-    // About 30 frames a second is plenty for a slow turn; dragging gets every frame.
-    if (!v.drag && !v.dirty && (calm || tick % 2)) continue;
+    if (!v.drag && !v.dirty && (calm || now - v.last < STEP_MS)) continue;
     const c = v.canvas;
     if (!c.offsetParent) continue;
     const r = c.getBoundingClientRect();
@@ -704,9 +705,12 @@ function frame() {
       v.cam.lookAt(0, 0, 0);
       v.cam.updateProjectionMatrix();
     }
+    // Time since this view was last drawn; capped so one coming back into sight doesn't jump.
+    const dt = Math.min(Math.max(now - v.last, 0), 100) / 1000;
+    v.last = now;
     if (!calm) {
-      if (!v.drag) v.ang += v.speed * 2;
-      for (const o of v.model.rotors) o.o.rotation[o.ax] += o.v * 2;
+      if (!v.drag) v.ang += v.speed * dt;
+      for (const o of v.model.rotors) o.o.rotation[o.ax] += o.v * 60 * dt;
     }
     v.model.pivot.rotation.y = v.ang;
     draw(v.model, v.cam, w, h, v.ctx);
@@ -727,7 +731,7 @@ export function mount(canvas: HTMLCanvasElement, o: ViewOptions): ViewHandle | n
   };
   const v: View = {
     canvas, ctx, model: make(), cam: new T.PerspectiveCamera(24, 1, 0.1, 50),
-    ang: o.start ?? -0.6, speed: o.speed ?? 0.006, drag: false, dirty: true, off: () => {}, framed: false,
+    ang: o.start ?? -0.6, speed: o.speed ?? TURN, last: 0, drag: false, dirty: true, off: () => {}, framed: false,
   };
   let px = 0;
   const down = (e: PointerEvent) => { v.drag = true; px = e.clientX; canvas.setPointerCapture(e.pointerId); };
