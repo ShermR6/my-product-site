@@ -677,8 +677,8 @@ type View = {
 };
 const views = new Set<View>();
 let raf = 0;
-/** One turn a minute. In radians a second, not per frame: on a 300 Hz screen per-frame steps spun five times too fast. */
-const TURN = (Math.PI * 2) / 60;
+/** One turn every 30 seconds. In radians a second, not per frame: on a 300 Hz screen per-frame steps spun five times too fast. */
+const TURN = (Math.PI * 2) / 30;
 /** About 30 frames a second is plenty for a slow turn; dragging gets every frame. */
 const STEP_MS = 1000 / 31;
 const still = () => typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;

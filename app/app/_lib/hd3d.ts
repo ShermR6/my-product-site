@@ -448,8 +448,8 @@ export function mountStage(canvas: HTMLCanvasElement, o: { id: string; color: st
 
   const cam = new T.PerspectiveCamera(30, 1, 0.1, 80);
   let yaw = o.view?.yaw ?? 3.8, lift = o.view?.lift ?? 0.085, zoom = o.view?.zoom ?? 1;
-  // Radians a second (a turn a minute), so a fast screen doesn't spin it faster.
-  const turnBy = o.view || window.matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : (Math.PI * 2) / 60;
+  // Radians a second (a turn every 30 seconds), so a fast screen doesn't spin it faster.
+  const turnBy = o.view || window.matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : (Math.PI * 2) / 30;
   const place = () => {
     const w = canvas.clientWidth, h = canvas.clientHeight;
     if (w < 2 || h < 2) return false;
