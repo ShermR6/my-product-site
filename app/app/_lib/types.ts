@@ -221,6 +221,8 @@ export type Runway = {
   heLon?: number | null;
 };
 
+export type RunwayCorridor = { runway: string; outline: [number, number][] };
+
 export type AirportConfig = {
   id: string;
   airport_code: string | null;
@@ -230,6 +232,8 @@ export type AirportConfig = {
   elevation_ft_msl: number;
   alert_distances_nm: (string | number)[] | null;
   runway_info: Runway[] | null;
+  /** The strips that decide which runway an alert names, as [lon, lat] corners. Missing from an older tracker. */
+  runway_corridors?: RunwayCorridor[];
   approach_corridor_enabled: boolean | null;
   approach_runway_heading: number | null;
   approach_runway_headings: number[] | null;

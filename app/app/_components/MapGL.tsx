@@ -12,7 +12,7 @@ import * as T from "three";
 import { destroyModel, lightScene, loadReal, makeModel, type Model } from "../_lib/fleet3d";
 import { familyOf, modelOf, type Family } from "../_lib/paint";
 import { endHeading, headingGap } from "../_lib/format";
-import type { Runway } from "../_lib/types";
+import type { Runway, RunwayCorridor } from "../_lib/types";
 import { BASEMAP_URL, MAP_STYLE } from "../_lib/mapStyle";
 import { trailOf } from "../_lib/trails";
 import { smoothLine } from "../_lib/smooth";
@@ -75,6 +75,8 @@ type Props = {
   tilt?: boolean;
   /** The home airport's runways, drawn brighter than the basemap's and named at each end. */
   runways?: Runway[] | null;
+  /** Runway corridors to show: an aircraft flying along one is using that runway. */
+  corridors?: RunwayCorridor[] | null;
   /** Landing headings that alerts are limited to; each gets its approach path drawn. */
   approach?: number[];
   /** Replay: positions arrive many times a second along a recorded path, so
@@ -243,7 +245,7 @@ const FOLLOW_EASE_MS = 700;      // how long the camera takes to get onto the ai
 
 export default function MapGL({
   center, code, rings, fitNm, planes = [], selected, onSelect, showRings = true, coverage, fitSeq = 0, interactive = true, embedded = false, tilt = false,
-  runways, approach, flight, follow = false, onFollowEnd, followInsetBottom = 0, snappy = false,
+  runways, corridors, approach, flight, follow = false, onFollowEnd, followInsetBottom = 0, snappy = false,
 }: Props) {
   const el = useRef<HTMLDivElement>(null);
   const overlay = useRef<HTMLDivElement>(null);
@@ -635,7 +637,13 @@ export default function MapGL({
       map.addSource("fp-runways", { type: "geojson", data: EMPTY });
       map.addSource("fp-runway-ends", { type: "geojson", data: EMPTY });
       map.addSource("fp-approach", { type: "geojson", data: EMPTY });
+      map.addSource("fp-corridors", { type: "geojson", data: EMPTY });
       map.addLayer({ id: "fp-coverage", type: "fill", source: "fp-coverage", paint: { "fill-color": "#FAFAFA", "fill-opacity": 0.09 } });
+      map.addLayer({ id: "fp-corridor", type: "fill", source: "fp-corridors", paint: { "fill-color": "#FAFAFA", "fill-opacity": 0.1 } });
+      map.addLayer({
+        id: "fp-corridor-edge", type: "line", source: "fp-corridors",
+        paint: { "line-color": "#D4D4D4", "line-opacity": 0.55, "line-width": ["interpolate", ["linear"], ["zoom"], 8, 0.6, 12, 1.2] },
+      });
       map.addLayer({
         id: "fp-approach", type: "line", source: "fp-approach",
         paint: { "line-color": "#D4D4D4", "line-width": 1.2, "line-dasharray": [2, 4] },
@@ -780,6 +788,19 @@ export default function MapGL({
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ready, lat, lon, runwaysKey, ringsKey]);
+
+  // The corridors that decide which runway an aircraft is using.
+  const corridorsKey = JSON.stringify(corridors ?? []);
+  useEffect(() => {
+    if (!ready) return;
+    const list = JSON.parse(corridorsKey) as RunwayCorridor[];
+    (stage.current?.map.getSource("fp-corridors") as ml.GeoJSONSource | undefined)?.setData({
+      type: "FeatureCollection",
+      features: list.map((c) => ({
+        type: "Feature", properties: {}, geometry: { type: "Polygon", coordinates: [[...c.outline, c.outline[0]]] },
+      })),
+    });
+  }, [ready, corridorsKey]);
 
   // Fit the view to the widest ring.
   const widestNm = fitNm ?? Math.max(...(ringsKey ? ringsKey.split(",").map(Number) : [10]), 2);

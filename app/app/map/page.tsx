@@ -33,6 +33,8 @@ import { OverdueLine, useOverdue } from "../flights/Overdue";
 const FLIGHT_RELOAD_MS = 30_000;
 /** How often the picked aircraft's list of recorded flights is loaded again. */
 const FLIGHTS_RELOAD_MS = 60_000;
+/** Whether this browser last had the runway corridors showing. */
+const CORRIDORS_KEY = "fp-map-corridors";
 const SOURCE_NAME: Record<string, string> = {
   a: "adsb.lol", f: "FlyItalyADSB", h: "FlyItalyADSB's track", r: "your receiver",
 };
@@ -63,6 +65,12 @@ export default function LiveMapPage() {
   const [showRings, setShowRings] = useState(true);
   const [showRange, setShowRange] = useState(false);
   const [range, setRange] = useState<GroundRange | null>(null);
+  const [showCorridors, setShowCorridors] = useState(false);
+  const toggleCorridors = () => {
+    const on = !showCorridors;
+    setShowCorridors(on);
+    try { window.localStorage.setItem(CORRIDORS_KEY, on ? "1" : "0"); } catch { /* a convenience only */ }
+  };
   const [fitSeq, setFitSeq] = useState(0);
   const [tilt, setTilt] = useState(false);
   const paints = usePaints();
@@ -84,6 +92,7 @@ export default function LiveMapPage() {
     // The address is only known in the browser, after the first render.
     // eslint-disable-next-line react-hooks/set-state-in-effect
     if (tail) setSelectedTail(tail.trim().toUpperCase());
+    try { if (window.localStorage.getItem(CORRIDORS_KEY) === "1") setShowCorridors(true); } catch { /* off */ }
   }, []);
 
   useEffect(() => {
@@ -146,6 +155,8 @@ export default function LiveMapPage() {
   const landing = t.airport?.approach_corridor_enabled
     ? (t.airport.approach_runway_headings?.length ? t.airport.approach_runway_headings : t.airport.approach_runway_heading != null ? [t.airport.approach_runway_heading] : []).map(Number)
     : [];
+
+  const corridors = t.airport?.runway_corridors ?? [];
 
   const coverage: MapCoverage | null =
     showRange && range?.range_nm && range.receiver_lat != null && range.receiver_lon != null
@@ -217,7 +228,7 @@ export default function LiveMapPage() {
         flight={replay ? replayFlight : flight} snappy={!!replay}
         showRings={showRings} coverage={coverage} fitSeq={fitSeq} tilt={tilt}
         follow={follow} onFollowEnd={() => setFollow(false)} followInsetBottom={insetBottom}
-        runways={t.airport?.runway_info} approach={landing}
+        runways={t.airport?.runway_info} corridors={showCorridors ? corridors : null} approach={landing}
       />
 
       {/* layer chips */}
@@ -225,6 +236,12 @@ export default function LiveMapPage() {
         <button className="fa-map-chip" aria-pressed={showRings} onClick={() => setShowRings((v) => !v)}>
           <span className={`fa-dot ${showRings ? "" : "hollow"}`} style={{ width: 6, height: 6 }} />Rings
         </button>
+        {corridors.length > 0 && (
+          <button className="fa-map-chip" aria-pressed={showCorridors} onClick={toggleCorridors}
+            title="An aircraft flying along one of these is using that runway">
+            <span className={`fa-dot ${showCorridors ? "" : "hollow"}`} style={{ width: 6, height: 6 }} />Runway corridors
+          </button>
+        )}
         {t.groundEnabled === true && (
           <button className="fa-map-chip" aria-pressed={showRange} onClick={() => setShowRange((v) => !v)}>
             <span className={`fa-dot ${showRange ? "" : "hollow"}`} style={{ width: 6, height: 6 }} />Receiver range
