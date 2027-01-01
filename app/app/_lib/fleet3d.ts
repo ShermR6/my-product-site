@@ -622,14 +622,14 @@ function renderer(): T.WebGLRenderer | null {
   return R;
 }
 
-/** The detailed model, sized to fill the same frame as the others. */
+/** The detailed model, a little larger in the frame than the others so its detail shows. */
 function detailed(id: string, hex: string, tail: string): Model | null {
   const hd = hdModel(id, hex, tail, registrationTexture);
   if (!hd) return null;
   if (!hdScene && R) {
     hdScene = new T.Scene();
     hdScene.environment = hdStudio(R).texture;
-    hdScene.environmentIntensity = 0.6;
+    hdScene.environmentIntensity = 0.75;
     studioLights(hdScene);
   }
   const box = new T.Box3().setFromObject(hd.group);
@@ -637,7 +637,7 @@ function detailed(id: string, hex: string, tail: string): Model | null {
   hd.group.position.set(-c.x, -c.y, -c.z);
   const fit = new T.Group();
   fit.add(hd.group);
-  fit.scale.setScalar(2.2 / Math.max(size.x, size.z));
+  fit.scale.setScalar(2.85 / Math.max(size.x, size.z));
   const tilt = new T.Group();
   tilt.add(fit);
   const pivot = new T.Group();

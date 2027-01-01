@@ -50,6 +50,11 @@ def flip(): bpy.ops.object.mode_set(mode="EDIT"); bpy.ops.mesh.select_all(action
 # Some parts are modelled inside out, so bake both faces and keep the lighter.
 t=time.time(); p=bake(); flip(); p=np.maximum(p,bake()); flip(); im.pixels.foreach_set(p); im.update()
 im.filepath_raw=os.path.abspath("web/ao.png"); im.file_format="PNG"; im.save(); print("BAKE",round(time.time()-t,1))
+# The shadow the aircraft leaves on the floor: 16 m square centred on the fuselage, nose to the left
+bpy.ops.mesh.primitive_plane_add(size=16,location=(1.9,0,-1.35)); gp=bpy.context.object; gm=bpy.data.materials.new("gr"); gm.use_nodes=True; gp.data.materials.append(gm)
+gi=bpy.data.images.new("ground",512,512); gi.colorspace_settings.name="Non-Color"; gn=gm.node_tree.nodes.new("ShaderNodeTexImage"); gn.image=gi; gm.node_tree.nodes.active=gn
+bpy.ops.object.select_all(action="DESELECT"); gp.select_set(True); bpy.context.view_layer.objects.active=gp
+sc.world.light_settings.distance=5; sc.cycles.samples=512; bpy.ops.object.bake(type="AO",margin=2); gi.filepath_raw=os.path.abspath("web/ground.png"); gi.file_format="PNG"; gi.save(); bpy.data.objects.remove(gp)
 for m in S.data.materials:
     for n in [n for n in m.node_tree.nodes if n.type=="TEX_IMAGE"]: m.node_tree.nodes.remove(n)
 S.data.uv_layers["uv"].active_render=True
