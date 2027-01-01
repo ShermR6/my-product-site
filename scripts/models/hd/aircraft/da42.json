@@ -1,0 +1,40 @@
+{
+  "label": "Diamond DA42 Twin Star",
+  "source": { "url": "https://sourceforge.net/p/flightgear/fgaddon/HEAD/tree/trunk/Aircraft/Diamond-Da42", "authors": "Emmanuel Baranger, OO ZVY, Jeep, MrZac, LBrenta", "license": "GPL-2.0" },
+  "root": "Diamond-Da42/Diamond-Da42/Models",
+  "parts": [
+    { "ac": "da42.ac", "hide": "^HDR|^prop(blur|disc)|^antiicelight$|^porte[AGD]" },
+    { "ac": "da42.ac", "only": "^porteAG$", "at": [-0.0506, 0.4586, -0.7128], "rot": [-89.712, 4.05, 4.07] },
+    { "ac": "da42.ac", "only": "^porteAD$", "at": [-0.0506, -0.4586, -0.7128], "rot": [89.712, 4.05, -4.07] },
+    { "ac": "da42.ac", "only": "^porteG$", "at": [0.3243, -1.2904, -1.7139], "rot": [-83.086, -9.598, -10.825] },
+    { "ac": "da42.ac", "only": "^porteD$", "at": [0.3243, 1.2904, -1.7139], "rot": [83.086, -9.598, 10.825] },
+    { "ac": "Interior/interior.ac", "prefix": "in_", "hide": "^HDR|^int(verriere|vitreporte|vitres)$" },
+    { "ac": "Interior/Panel/panel.ac", "prefix": "in_", "hide": "registration", "at": [-1.981, 0, 0.097] },
+    { "ac": "Interior/Seats/seat.ac", "prefix": "in_", "at": [-1.30, -0.30, 0.07] },
+    { "ac": "Interior/Seats/seat.ac", "prefix": "in_", "at": [-1.30, 0.30, 0.07] },
+    { "ac": "Interior/Seats/rearseat.ac", "prefix": "in_", "at": [-0.33, -0.30, 0.04] },
+    { "ac": "Interior/Seats/rearseat.ac", "prefix": "in_", "at": [-0.33, 0.30, 0.04] },
+    { "ac": "Interior/Panel/Instruments/Yoke/yoke.ac", "prefix": "in_", "at": [-1.702, -0.30, -0.228] },
+    { "ac": "Interior/Panel/Instruments/Yoke/yoke.ac", "prefix": "in_", "at": [-1.702, 0.30, -0.228] }
+  ],
+  "roles": [
+    ["^in_", "interior"],
+    ["^(verriere|vitres|vitreporte)\\|", "glass"],
+    ["^roue", "tyre"],
+    ["^(axe|trous|helice|lampe|antiice)", "metal"],
+    ["\\|texture\\.png", "paint"]
+  ],
+  "textures": {
+    "texture": { "file": "texture.png", "normal": "Effects/Bump/normalmap.png", "fill": [[0.23, 0.885, 0.249, 0.985, "#b0b0b0"], [0.285, 0.89, 0.33, 0.985, "#b0b0b0"]], "wipe": [[0.2, 0.119, 0.915, 0.144], [0.11, 0.253, 0.82, 0.277], [0.31, 0.622, 0.502, 0.656], [0.697, 0.622, 0.885, 0.656], [0.31, 0.72, 0.502, 0.754], [0.697, 0.72, 0.885, 0.754], [0.042, 0.312, 0.293, 0.364], [0.293, 0.312, 0.377, 0.353], [0.377, 0.312, 0.405, 0.3315], [0.433, 0.312, 0.461, 0.3315], [0.461, 0.312, 0.545, 0.353], [0.545, 0.312, 0.796, 0.364], [0.042, 0.468, 0.405, 0.52], [0.433, 0.468, 0.796, 0.52]] }
+  },
+  "paint": {
+    "levels": [0.04, 0.48],
+    "stripe": { "front": 1.35, "aft": -2.85, "y": -0.37, "bow": 0.012, "peak": -1.0, "h": 0.045, "zmax": 0.56 },
+    "reg": { "x": -3.42, "y": -0.36, "h": 0.25, "w": 0.95, "zmax": 0.5 },
+    "spinner": [{ "x": 0.2, "y": -0.31, "z": 1.479, "r": 0.16 }],
+    "fin": { "front": -4.6, "y": 0.1, "h": 0.07, "ymin": -0.3, "zmax": 0.3 },
+    "tips": { "z": 5.1, "x": -1.5, "sweep": 0.1 },
+    "bands": [{ "front": -0.32, "aft": -1.75, "y": -0.31, "h": 0.03, "z0": 1.0, "z1": 2.0 }]
+  },
+  "lights": { "left": [-1.22, -0.16, -5.67], "right": [-1.22, -0.16, 5.67], "tail": [-5.66, 0.6, 0], "beacon": [-4.78, 0.74, 0], "landing": [[-0.34, -0.57, -0.42], [-0.34, -0.57, 0.42]] }
+}

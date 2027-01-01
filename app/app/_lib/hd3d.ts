@@ -2,21 +2,37 @@
 // the full-screen stage with light beams and a reflective floor. Only types
 // listed in HD have one; fleet3d shows its simpler model until this arrives.
 // Made by scripts/models/hd (see the README there).
-// Model axes, in metres: nose +X, up +Y, right wing +Z.
+// Every model is drawn the same size (11.32 across its longer side), standing
+// at FLOOR and centred on MID. Axes: nose +X, up +Y, right wing +Z.
 
 import * as T from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { Reflector } from "three/examples/jsm/objects/Reflector.js";
-import { hasHd } from "./hdList";
+import { hasHd, hdVersion } from "./hdList";
 
 type Lettering = (tail: string) => { tex: T.CanvasTexture; aspect: number };
 export type HdModel = { group: T.Group; paint: T.Color; setTail: (t: string) => void; dispose: () => void };
-type Assets = { meshes: { part: string; geo: T.BufferGeometry; at: T.Vector3; k: number }[]; tex: Record<string, T.Texture>; shared: Record<string, T.Material> };
+type Vec3 = [number, number, number];
+/** A stripe: from `front` to `aft` along X, centred on height `y`, `h` half as thick. */
+type Band = { front: number; aft: number; y: number; h: number; z0: number; z1: number };
+/** Where the paint and lights go on one aircraft; see scripts/models/hd/README.md. */
+type Spec = {
+  tex: { n: string; normal: boolean }[];
+  paint: {
+    levels?: [number, number];
+    stripe?: { front: number; aft: number; y: number; bow?: number; slope?: number; peak?: number; h: number; zmax: number };
+    reg?: { x: number; y: number; h: number; w: number; zmax: number };
+    spinner?: { x: number; y: number; z: number; r: number }[];
+    fin?: { front: number; y: number; h: number; ymin: number; zmax: number };
+    tips?: { z: number; x: number; sweep: number };
+    bands?: Band[];
+  };
+  lights: { left?: Vec3; right?: Vec3; tail?: Vec3; beacon?: Vec3; landing?: Vec3[] };
+};
+type Assets = { id: string; spec: Spec; meshes: { part: string; geo: T.BufferGeometry; at: T.Vector3; k: number }[]; tex: Record<string, T.Texture>; shared: Map<string, T.Material> };
 
-const V = "2";
 const READY = new Map<string, Assets | null>(); // null: could not be used
 const LOADING = new Map<string, Promise<boolean>>();
-const TEX = ["fuselage", "fuselage-n", "wing", "wing-n", "tail", "tail-n", "interior", "panel", "parts", "ao", "ground"];
 
 export const hdReady = (id?: string) => !!id && READY.get(id) != null;
 
@@ -36,21 +52,25 @@ export function loadHd(id?: string): Promise<boolean> {
 }
 
 async function fetchAssets(dir: string, id: string): Promise<Assets> {
-  const images = new T.TextureLoader();
+  const v = `?v=${hdVersion(id)}`;
+  const get = (f: string) => fetch(dir + f + v).then((r) => { if (!r.ok) throw new Error(String(r.status)); return r; });
+  const [spec, buf] = await Promise.all([
+    get("spec.json").then((r) => r.json() as Promise<Spec>),
+    get(`${id}.glb`).then((r) => r.arrayBuffer()),
+  ]);
   // The textures are files of their own: the site's security policy does not
   // allow reading pictures packed inside the model file.
-  const [buf, ...maps] = await Promise.all([
-    fetch(`${dir}${id}.glb?v=${V}`).then((r) => { if (!r.ok) throw new Error(String(r.status)); return r.arrayBuffer(); }),
-    ...TEX.map((n) => images.loadAsync(`${dir}${n}.webp?v=${V}`)),
-  ]);
+  const names = ["ao", "ground", ...spec.tex.flatMap((t) => (t.normal ? [t.n, `${t.n}-n`] : [t.n]))];
+  const images = new T.TextureLoader();
+  const maps = await Promise.all(names.map((n) => images.loadAsync(`${dir}${encodeURIComponent(n)}.webp${v}`)));
   const tex: Record<string, T.Texture> = {};
   maps.forEach((t, i) => {
     t.flipY = false;
     t.wrapS = t.wrapT = T.RepeatWrapping;
     t.anisotropy = 8;
-    if (TEX[i] !== "ao" && TEX[i] !== "ground" && !TEX[i].endsWith("-n")) t.colorSpace = T.SRGBColorSpace;
-    if (TEX[i] === "ao") t.channel = 1;
-    tex[TEX[i]] = t;
+    if (spec.tex.some((x) => x.n === names[i])) t.colorSpace = T.SRGBColorSpace;
+    if (i === 0) t.channel = 1;
+    tex[names[i]] = t;
   });
   const doc = await new GLTFLoader().parseAsync(buf, "");
   const meshes: Assets["meshes"] = [];
@@ -60,15 +80,36 @@ async function fetchAssets(dir: string, id: string): Promise<Assets> {
     const at = new T.Vector3(), k = new T.Vector3();
     o.matrixWorld.decompose(at, new T.Quaternion(), k);
     o.geometry.userData.shared = true;
-    meshes.push({ part: (o.material as T.Material).name.replace("G_", ""), geo: o.geometry, at, k: k.x });
+    meshes.push({ part: (o.material as T.Material).name, geo: o.geometry, at, k: k.x });
   });
-  if (!meshes.some((m) => m.part === "paintF")) throw new Error("not a detailed model");
-  return { meshes, tex, shared: sharedMaterials(tex) };
+  if (!meshes.some((m) => m.part.startsWith("paint"))) throw new Error("not a detailed model");
+  return { id, spec, meshes, tex, shared: new Map() };
 }
 
 const S = T.DoubleSide;
-function sharedMaterials(t: Record<string, T.Texture>): Record<string, T.Material> {
-  const ao = { aoMap: t.ao, aoMapIntensity: 1, side: S };
+/**
+ * The material for a part that looks the same on every aircraft of a type. The
+ * part's name says what it is: role~texture, or role~~colour without a texture.
+ */
+function partMaterial(a: Assets, part: string): T.Material {
+  let m = a.shared.get(part);
+  if (m) return m;
+  const [role, name, rgb] = part.split("~");
+  const map = (name && a.tex[name]) || null;
+  const color = map ? 0xffffff : rgb ? parseInt(rgb, 16) : 0x808080;
+  const ao = { aoMap: a.tex.ao, aoMapIntensity: 1, side: S };
+  const bump = name && a.tex[`${name}-n`] ? { normalMap: a.tex[`${name}-n`], normalScale: new T.Vector2(1, -1) } : {};
+  if (role === "glass") m = glassMaterial();
+  else if (role === "dark") m = new T.MeshStandardMaterial({ color: 0x0c0c0d, roughness: 0.6, ...ao });
+  else if (role === "tyre") m = new T.MeshStandardMaterial({ map, color: map ? 0xffffff : 0x141414, roughness: 0.8, ...bump, ...ao });
+  // The cabin is lit a little from within.
+  else if (role === "interior") m = new T.MeshStandardMaterial({ map, color, emissive: map ? 0xfff1de : color, emissiveMap: map, emissiveIntensity: 0.16, roughness: 0.8, ...ao });
+  else m = new T.MeshStandardMaterial({ map, color, roughness: 0.42, metalness: 0.25, ...ao });
+  a.shared.set(part, m);
+  return m;
+}
+
+function glassMaterial(): T.Material {
   const glass = new T.MeshPhysicalMaterial({ color: 0x0b1216, roughness: 0.03, metalness: 0, transparent: true, opacity: 1, depthWrite: false, side: S });
   // Clear when looked through, mirror-like at a shallow angle, and never
   // hiding the highlight itself.
@@ -80,22 +121,59 @@ function sharedMaterials(t: Record<string, T.Texture>): Record<string, T.Materia
     ].join("\n"));
   };
   glass.customProgramCacheKey = () => "fp-hd-glass";
-  return {
-    glass,
-    metal: new T.MeshStandardMaterial({ map: t.fuselage, roughness: 0.42, metalness: 0.25, ...ao }),
-    tyre: new T.MeshStandardMaterial({ map: t.fuselage, roughness: 0.8, normalMap: t["fuselage-n"], normalScale: new T.Vector2(1, -1), ...ao }),
-    interior: new T.MeshStandardMaterial({ map: t.interior, emissive: 0xfff1de, emissiveMap: t.interior, emissiveIntensity: 0.16, roughness: 0.85, ...ao }),
-    panel: new T.MeshStandardMaterial({ map: t.panel, emissive: 0xfff1de, emissiveMap: t.panel, emissiveIntensity: 0.22, roughness: 0.6, ...ao }),
-    parts: new T.MeshStandardMaterial({ map: t.parts, emissive: 0xfff1de, emissiveMap: t.parts, emissiveIntensity: 0.16, roughness: 0.6, ...ao }),
-    dark: new T.MeshStandardMaterial({ color: 0x0c0c0d, roughness: 0.6, ...ao }),
-  };
+  return glass;
+}
+
+/** The shader lines that paint one aircraft, from its settings. X runs backwards from the nose, as stripes do. */
+function paintCode({ levels, stripe: s, reg, spinner, fin, tips, bands }: Spec["paint"]): string {
+  const f = (n: number) => { const t = String(Number(n.toFixed(5))); return /[.e]/.test(t) ? t : `${t}.0`; };
+  const put = (color: string, amount: string) => `diffuseColor.rgb = mix(diffuseColor.rgb, ${color}, ${amount});`;
+  const out = [`diffuseColor.rgb = vec3(0.94, 0.95, 0.96) * smoothstep(${f(levels?.[0] ?? 0.02)}, ${f(levels?.[1] ?? 0.36)}, dot(diffuseColor.rgb, vec3(0.3333)));`];
+  if (s) {
+    const k = s.h / 0.055, a = -s.front, b = -s.aft, t0 = (b - a) * 0.24, t1 = (b - a) * 0.32, p = f(-(s.peak ?? 0));
+    out.push(
+      `if (abs(vAt.z) < ${f(s.zmax)}) {`,
+      `  float c = ${f(s.y)} - ${f(s.bow ?? 0)} * (X - ${p}) * (X - ${p}) + ${f(s.slope ?? 0)} * (X - ${p});`,
+      put("uPaint", `side * stripe(X, Y, c, ${f(s.h)}, ${f(a)}, ${f(b)}, ${f(t0)}, ${f(t1)})`),
+      put("deep", `side * stripe(X, Y, c - ${f(0.088 * k)}, ${f(0.018 * k)}, ${f(a + 0.25)}, ${f(b - 0.15)}, ${f(t0 * 0.8)}, ${f(t1 * 0.85)})`),
+      put("uPaint", `side * stripe(X, Y, c - ${f(0.13 * k)}, ${f(0.01 * k)}, ${f(a + 0.45)}, ${f(b - 0.3)}, ${f(t0 * 0.7)}, ${f(t1 * 0.75)})`),
+      "}",
+    );
+  }
+  if (fin) {
+    const k = fin.h / 0.085, x = -fin.front;
+    const line = (c: string, dy: number, h: number, dx: number) => put(c, `side * stripe(X, Y, ${f(fin.y - dy * k)}, ${f(h * k)}, ${f(x - dx)}, 99.0, 0.7, 1.0)`);
+    out.push(`if (X > ${f(x - 0.25)} && Y > ${f(fin.ymin)} && abs(vAt.z) < ${f(fin.zmax)}) {`, line("uPaint", 0, 0.085, 0), line("deep", 0.13, 0.022, 0.1), line("uPaint", 0.185, 0.012, 0.15), "}");
+  }
+  if (tips) {
+    out.push(
+      `{ float tip = abs(vAt.z) - ${f(tips.z)} - (X - ${f(-tips.x)}) * ${f(tips.sweep)}, ta = max(fwidth(tip), 0.0008);`,
+      put("uPaint", "smoothstep(-ta, ta, tip)"),
+      put("deep", "1.0 - smoothstep(0.02 - ta, 0.02 + ta, abs(tip + 0.07))"), "}",
+    );
+  }
+  for (const b of bands ?? []) {
+    const len = b.front - b.aft;
+    out.push(`if (abs(vAt.z) > ${f(b.z0)} && abs(vAt.z) < ${f(b.z1)}) ${put("uPaint", `side * stripe(X, Y, ${f(b.y)}, ${f(b.h)}, ${f(-b.front)}, ${f(-b.aft)}, ${f(len * 0.35)}, ${f(len * 0.5)})`)}`);
+  }
+  for (const c of spinner ?? []) out.push(`if (X < ${f(-c.x)} && length(vec2(Y - ${f(c.y)}, abs(vAt.z) - ${f(Math.abs(c.z))})) < ${f(c.r)}) diffuseColor.rgb = uPaint;`.replaceAll("- -", "+ "));
+  if (reg) out.push(
+    `if (uReg.w > 0.0 && abs(vAt.z) < ${f(reg.zmax)} && side > 0.0) {`,
+    "  float s = (vAt.x - uReg.x) / (uReg.y - uReg.x), v = (Y - uReg.z) / uReg.w + 0.5;",
+    "  if (s > 0.0 && s < 1.0 && v > 0.0 && v < 1.0) {",
+    "    float ink = texture2D(uRegTex, vec2(vAt.z > 0.0 ? s : 1.0 - s, v)).a;",
+    "    diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.012, 0.015, 0.022), ink);",
+    "  }", "}",
+  );
+  return out.join("\n").replaceAll("- -", "+ ");
 }
 
 /** Gloss paint: white, with the stripes and the registration drawn in the shader so they stay sharp at any size. */
-function paintMaterial(kind: "F" | "W" | "T", a: Assets, m: Assets["meshes"][number], paint: T.Color, reg: { box: { value: T.Vector4 }; tex: { value: T.Texture | null } }) {
-  const n = kind === "F" ? "fuselage" : kind === "W" ? "wing" : "tail";
+function paintMaterial(a: Assets, m: Assets["meshes"][number], paint: T.Color, reg: { box: { value: T.Vector4 }; tex: { value: T.Texture | null } }) {
+  const n = m.part.split("~")[1];
+  const code = paintCode(a.spec.paint);
   const mat = new T.MeshPhysicalMaterial({
-    map: a.tex[n], normalMap: a.tex[`${n}-n`], normalScale: new T.Vector2(1.3, -1.3),
+    map: a.tex[n] ?? null, normalMap: a.tex[`${n}-n`] ?? null, normalScale: new T.Vector2(1.3, -1.3),
     aoMap: a.tex.ao, aoMapIntensity: 0.65, roughness: 0.36, clearcoat: 1, clearcoatRoughness: 0.04, side: S,
   });
   mat.onBeforeCompile = (sh) => {
@@ -120,41 +198,14 @@ float stripe(float x, float y, float c, float h, float x0, float x1, float t0, f
       .replace("#include <color_fragment>", `#include <color_fragment>
 // The source textures carry grey shading of their own. Keep only their dark
 // lines (doors, panels) and make everything else clean white paint.
-diffuseColor.rgb = vec3(0.94, 0.95, 0.96) * smoothstep(0.02, 0.36, dot(diffuseColor.rgb, vec3(0.3333)));
 {
   float X = -vAt.x, Y = vAt.y;
   float side = smoothstep(0.25, 0.4, abs(normalize(vObjN).z));
   vec3 deep = uPaint * 0.28;
-  ${kind === "F" ? `
-  if (abs(vAt.z) < 0.62) {
-    float c = -0.33 - 0.017 * (X - 0.4) * (X - 0.4);
-    diffuseColor.rgb = mix(diffuseColor.rgb, uPaint, side * stripe(X, Y, c, 0.055, -1.45, 2.3, 0.9, 1.2));
-    diffuseColor.rgb = mix(diffuseColor.rgb, deep, side * stripe(X, Y, c - 0.088, 0.018, -1.2, 2.15, 0.7, 1.0));
-    diffuseColor.rgb = mix(diffuseColor.rgb, uPaint, side * stripe(X, Y, c - 0.13, 0.010, -1.0, 2.0, 0.6, 0.9));
-  }
-  if (X < -1.725 && length(vec2(Y + 0.05, vAt.z)) < 0.13) diffuseColor.rgb = uPaint; // spinner
-  if (uReg.w > 0.0 && abs(vAt.z) < 0.6 && side > 0.0) {
-    float s = (vAt.x - uReg.x) / (uReg.y - uReg.x), v = (Y - uReg.z) / uReg.w + 0.5;
-    if (s > 0.0 && s < 1.0 && v > 0.0 && v < 1.0) {
-      float ink = texture2D(uRegTex, vec2(vAt.z > 0.0 ? s : 1.0 - s, v)).a;
-      diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.012, 0.015, 0.022), ink);
-    }
-  }
-  // A band along each wheel cover.
-  if (Y < -0.95) diffuseColor.rgb = mix(diffuseColor.rgb, uPaint, side * stripe(X, Y, abs(vAt.z) < 0.5 ? -1.13 : -1.08, 0.028, abs(vAt.z) < 0.5 ? -1.42 : 0.18, abs(vAt.z) < 0.5 ? -0.6 : 1.09, 0.3, 0.45));` : kind === "W" ? `
-  // Wing tips, cut at an angle.
-  float tip = abs(vAt.z) - 5.12 - (X - 0.5) * 0.16;
-  float ta = max(fwidth(tip), 0.0008);
-  diffuseColor.rgb = mix(diffuseColor.rgb, uPaint, smoothstep(-ta, ta, tip));
-  diffuseColor.rgb = mix(diffuseColor.rgb, deep, 1.0 - smoothstep(0.02 - ta, 0.02 + ta, abs(tip + 0.07)));` : `
-  if (X > 4.0 && Y > -0.3) {
-    diffuseColor.rgb = mix(diffuseColor.rgb, uPaint, side * stripe(X, Y, 0.16, 0.085, 4.25, 99.0, 0.7, 1.0));
-    diffuseColor.rgb = mix(diffuseColor.rgb, deep, side * stripe(X, Y, 0.03, 0.022, 4.15, 99.0, 0.7, 1.0));
-    diffuseColor.rgb = mix(diffuseColor.rgb, uPaint, side * stripe(X, Y, -0.025, 0.012, 4.1, 99.0, 0.7, 1.0));
-  }`}
+${code}
 }`);
   };
-  mat.customProgramCacheKey = () => `fp-hd-paint-${kind}`;
+  mat.customProgramCacheKey = () => `fp-hd-paint-${a.id}`;
   return mat;
 }
 
@@ -168,9 +219,11 @@ export function hdModel(id: string, hex: string, tail: string, letters: Letterin
   const beacon = new T.MeshStandardMaterial({ color: 0x5a0000, emissive: 0xff1408, emissiveIntensity: 2.2 });
   own.push(beacon);
   for (const m of a.meshes) {
-    let mat = m.part === "beacon" ? beacon : a.shared[m.part];
-    if (m.part.startsWith("paint")) { mat = paintMaterial(m.part.slice(5) as "F" | "W" | "T", a, m, paint, reg); own.push(mat); }
-    const o = new T.Mesh(m.geo, mat ?? a.shared.metal);
+    let mat: T.Material;
+    if (m.part === "beacon") mat = beacon;
+    else if (m.part.startsWith("paint")) { mat = paintMaterial(a, m, paint, reg); own.push(mat); }
+    else mat = partMaterial(a, m.part);
+    const o = new T.Mesh(m.geo, mat);
     o.position.copy(m.at);
     o.scale.setScalar(m.k);
     if (m.part === "glass") o.renderOrder = 2; else o.castShadow = o.receiveShadow = true;
@@ -180,12 +233,13 @@ export function hdModel(id: string, hex: string, tail: string, letters: Letterin
     reg.tex.value?.dispose();
     reg.tex.value = null;
     reg.box.value.set(0, 0, 0, 0);
-    if (!t.trim()) return;
+    const at = a.spec.paint.reg;
+    if (!at || !t.trim()) return;
     const { tex, aspect } = letters(t);
     tex.anisotropy = 8;
-    const h = Math.min(0.33, 1.25 / aspect);
+    const h = Math.min(at.h, at.w / aspect);
     reg.tex.value = tex;
-    reg.box.value.set(-2.98 - (h * aspect) / 2, -2.98 + (h * aspect) / 2, -0.33, h);
+    reg.box.value.set(at.x - (h * aspect) / 2, at.x + (h * aspect) / 2, at.y, h);
   };
   setTail(tail);
   return { group, paint, setTail, dispose: () => { reg.tex.value?.dispose(); own.forEach((m) => m.dispose()); } };
@@ -238,8 +292,8 @@ export function studioLights(s: T.Scene, shadows = false) {
 
 // ----- the full-screen stage -----
 
-const FLOOR = -1.35;
-const MID = -1.9; // the turntable's centre, along the fuselage
+const FLOOR = -1.37;
+const MID = -1.975; // the turntable's centre, along the fuselage
 
 /** A shaft of light: brightest at the lamp, soft at its edges. */
 function beam(from: T.Vector3, to: T.Vector3, r: number): T.Mesh {
@@ -286,7 +340,7 @@ void main(){
   vec3 c = vec3(0.0);
   for (int i = 0; i < 24; i++) {
     float a = turn + float(i) * 2.39996, d = r * sqrt((float(i) + 0.5) / 24.0);
-    c += min(textureLod(tDiffuse, uv + vec2(cos(a), sin(a) * 1.5) * d, lod).rgb, vec3(4.0));
+    c += min(textureLod(tDiffuse, uv + vec2(cos(a), sin(a) * 1.5) * d, lod).rgb, vec3(0.9));
   }
   c /= 24.0;
   float fres = 0.20 + 0.60 * pow(1.0 - max(eye.y, 0.0), 3.0);
@@ -320,7 +374,7 @@ void main(){
 }
 
 /** The aircraft's own lights: red and green wing tips, white tail, flashing beacon, landing lights. */
-function lights(on: T.Group) {
+function lights(on: T.Group, at: Spec["lights"]) {
   const c = document.createElement("canvas");
   c.width = c.height = 128;
   const g = c.getContext("2d")!, f = g.createRadialGradient(64, 64, 0, 64, 64, 64);
@@ -328,36 +382,39 @@ function lights(on: T.Group) {
   g.fillStyle = f;
   g.fillRect(0, 0, 128, 128);
   const tex = new T.CanvasTexture(c);
-  const glow = (color: number, size: number, x: number, y: number, z: number) => {
+  const glow = (color: number, size: number, p?: Vec3) => {
+    if (!p) return [];
     const m = new T.SpriteMaterial({ map: tex, color, blending: T.AdditiveBlending, depthWrite: false, transparent: true });
     const o = new T.Sprite(m);
-    o.position.set(x, y, z);
+    o.position.set(...p);
     o.scale.setScalar(size);
     o.renderOrder = 3;
     on.add(o);
-    return m;
+    return [m];
   };
   const all = [
-    glow(0xff2a1c, 0.55, -0.1, 0.53, -5.72), glow(0x1cff6a, 0.55, -0.1, 0.53, 5.72), glow(0xffffff, 0.4, -6.16, 0.97, 0),
+    ...glow(0xff2a1c, 0.55, at.left), ...glow(0x1cff6a, 0.55, at.right), ...glow(0xffffff, 0.4, at.tail),
   ];
-  const beacon = glow(0xff2014, 1.0, -5.5, 1.12, 0);
-  const land = [glow(0xfff0d8, 1.5, 0.16, 0.5, -2.92), glow(0xfff0d8, 1.2, 0.16, 0.5, -2.81)];
+  const beacon = glow(0xff2014, 1.0, at.beacon);
+  const land = (at.landing ?? []).flatMap((p) => glow(0xfff0d8, 1.35, p));
   return {
     /** Landing lights only shine forwards; the beacon flashes about once a second. */
     update(yaw: number, ms: number) {
       const ahead = Math.max(0, -Math.sin(yaw));
       for (const m of land) m.opacity = 0.9 * ahead ** 3;
       const t = (ms % 1300) / 1300;
-      beacon.opacity = ms ? 0.15 + 0.85 * Math.exp(-(((t - 0.3) / 0.09) ** 2)) : 0.5;
+      for (const m of beacon) m.opacity = ms ? 0.15 + 0.85 * Math.exp(-(((t - 0.3) / 0.09) ** 2)) : 0.5;
     },
-    dispose() { tex.dispose(); [...all, beacon, ...land].forEach((m) => m.dispose()); },
+    dispose() { tex.dispose(); [...all, ...beacon, ...land].forEach((m) => m.dispose()); },
   };
 }
 
+/** A fixed angle instead of the slow turn: for checking a model, and for stills. */
+export type StageView = { yaw: number; lift?: number; zoom?: number; shift?: number };
 export type StageHandle = { dispose: () => void };
 
 /** The aircraft on a dark stage, filling this canvas. Drag to turn it, scroll or pinch to zoom. */
-export function mountStage(canvas: HTMLCanvasElement, o: { id: string; color: string; tail: string; letters: Lettering }): StageHandle | null {
+export function mountStage(canvas: HTMLCanvasElement, o: { id: string; color: string; tail: string; letters: Lettering; view?: StageView }): StageHandle | null {
   const model = hdModel(o.id, o.color, o.tail, o.letters);
   if (!model) return null;
   let r: T.WebGLRenderer;
@@ -377,11 +434,12 @@ export function mountStage(canvas: HTMLCanvasElement, o: { id: string; color: st
   const table = new T.Group();
   model.group.position.x = -MID;
   table.add(model.group);
+  table.position.x = o.view?.shift ?? 0;
   s.add(table);
   const pools = [new T.Vector3(-3.4, FLOOR, -1.6), new T.Vector3(0.4, FLOOR, -2.2), new T.Vector3(4.2, FLOOR, -1.4)];
   const turned = { value: 0 };
   s.add(polishedFloor(pools, small ? 768 : 1280, READY.get(o.id)!.tex.ground, turned));
-  const lamps = lights(model.group);
+  const lamps = lights(model.group, READY.get(o.id)!.spec.lights);
   [[-6.5, -5.5], [0.2, -7], [7.5, -5]].forEach(([x, z], i) => {
     // Long enough that the lamps stay above the top of a tall phone screen.
     const lamp = new T.Vector3(x, 7.5, z).sub(pools[i]).multiplyScalar(canvas.clientHeight > canvas.clientWidth ? 2.6 : 1.1).add(pools[i]);
@@ -389,8 +447,8 @@ export function mountStage(canvas: HTMLCanvasElement, o: { id: string; color: st
   });
 
   const cam = new T.PerspectiveCamera(30, 1, 0.1, 80);
-  let yaw = 3.8, lift = 0.085, zoom = 1;
-  const turnBy = window.matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : 0.0016;
+  let yaw = o.view?.yaw ?? 3.8, lift = o.view?.lift ?? 0.085, zoom = o.view?.zoom ?? 1;
+  const turnBy = o.view || window.matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : 0.0016;
   const place = () => {
     const w = canvas.clientWidth, h = canvas.clientHeight;
     if (w < 2 || h < 2) return false;

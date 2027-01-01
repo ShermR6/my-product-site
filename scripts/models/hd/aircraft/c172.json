@@ -1,0 +1,39 @@
+{
+  "label": "Cessna 172P",
+  "source": { "url": "https://github.com/c172p-team/c172p", "authors": "the c172p team and contributors", "license": "GPL-2.0" },
+  "root": "c172p/Models",
+  "parts": [
+    { "ac": "c172-common.ac", "hide": "HotSpot|Hotspot|hotspots|Propeller\\.Fast|^prop$|PropellerCowlPlugs|blocker|TieDown|BeaconOff|courtesy|^landinglight$|^taxilight$|_interior|glas_interior|^Blender|hinge$|ruddercable|OilCap|oilcomp|gloveboxlock|FuelCapPort$|fuelport|fuelcomp|ELT|carpethole" },
+    { "ac": "Exterior/cowlgrill/cowlgrill.ac" },
+    { "ac": "Interior/Panel/c172p-panel/c172p-interior.ac", "prefix": "in_", "hide": "HotSpot|^Blender|glass_panel|[bB]reaker|Switch|Led|[Mm]ike|accport|light-knob|Mount|Dome|bolts|Trim|FuelSel|Cabin|AltStatic|AirVent|Primer|windlocket|fuel|LeftBag|ParkingBrake|Speaker" }
+  ],
+  "roles": [
+    ["[gG]lass", "glass"],
+    ["\\|beacon_light\\|", "beacon"],
+    ["\\|(wing|tail)\\.png", "paint"],
+    ["\\|wheel_mat\\|", "tyre"],
+    ["\\|(jet-black|mat_antenna)\\||cowlgrill", "dark"],
+    ["^(fuselage|fuselage_cowling|fuselage_cowling_top|leftdoor|rightdoor|baggagedoorexterior|oildoor|fairing\\d|windowframe\\w+ext|(Left|Right)WheelStrut|Spinner)\\|", "paint"],
+    ["\\|fuselage\\.png", "metal"],
+    ["\\|(interior|panel|panel_parts)\\.png", "interior"]
+  ],
+  "textures": {
+    "fuselage": { "file": "Liveries/custom_callsign_1/fuselage.png", "normal": "fuselage-normal.png", "wipe": [[0.0786, 0.1286, 0.54, 0.1729], [0.3829, 0.6686, 0.8429, 0.71]] },
+    "wing": { "file": "Liveries/custom_callsign_1/wing.png", "normal": "wing-normal.png" },
+    "tail": { "file": "Liveries/custom_callsign_1/tail.png", "normal": "tail-normal.png", "wipe": [[0.4286, 0.1671, 0.6571, 0.1986], [0.5429, 0.0343, 0.5743, 0.0714], [0, 0.5757, 0.25, 0.6071], [0.0971, 0.4429, 0.1314, 0.48]] }
+  },
+  "thin": [["VHFAntenna|PitotTube|fuelvent|^handle$|SeatMounts", 0.35]],
+  "paint": {
+    "levels": [0.02, 0.36],
+    "stripe": { "front": 1.45, "aft": -2.3, "y": -0.33, "bow": 0.017, "peak": -0.4, "h": 0.055, "zmax": 0.62 },
+    "reg": { "x": -2.98, "y": -0.33, "h": 0.33, "w": 1.25, "zmax": 0.6 },
+    "spinner": [{ "x": 1.725, "y": -0.05, "z": 0, "r": 0.13 }],
+    "fin": { "front": -4.25, "y": 0.16, "h": 0.085, "ymin": -0.3, "zmax": 0.5 },
+    "tips": { "z": 5.12, "x": -0.5, "sweep": 0.16 },
+    "bands": [
+      { "front": 1.42, "aft": 0.6, "y": -1.13, "h": 0.028, "z0": 0, "z1": 0.5 },
+      { "front": -0.18, "aft": -1.09, "y": -1.08, "h": 0.028, "z0": 0.5, "z1": 2 }
+    ]
+  },
+  "lights": { "left": [-0.1, 0.53, -5.72], "right": [-0.1, 0.53, 5.72], "tail": [-6.16, 0.97, 0], "beacon": [-5.5, 1.12, 0], "landing": [[0.16, 0.5, -2.92], [0.16, 0.5, -2.81]] }
+}

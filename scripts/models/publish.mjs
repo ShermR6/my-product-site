@@ -85,13 +85,7 @@ source under scripts/models/.
 
 Detailed models
 ---------------
-hd/c172/       Cessna 172P, with textures and cabin
-               from https://github.com/c172p-team/c172p (the same licence)
-               by the c172p team and contributors
-               Changed: small cockpit and ground parts left out, the painted
-               stripes and maker's logo removed from the textures, textures
-               made smaller, soft shadows baked (ao.webp), turned to face +X.
-               The scripts that do this are under scripts/models/hd/.
+hd/            Aircraft with textures and cabins: see hd/CREDITS.txt
 
 Models
 ------

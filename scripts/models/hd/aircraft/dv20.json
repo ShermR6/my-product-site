@@ -1,0 +1,54 @@
+{
+  "label": "Diamond DA20 Katana",
+  "source": { "url": "https://sourceforge.net/p/flightgear/fgaddon/HEAD/tree/trunk/Aircraft/Katana", "authors": "Emmanuel Baranger, Sascha Reißner", "license": "GPL-2.0" },
+  "root": "Katana/Katana/Models",
+  "parts": [
+    { "ac": "katana.ac", "hide": "^HDR|^prop(blur|disc)$" },
+    { "ac": "Interior/interior.ac", "hide": "^HDR|^intvitres$" },
+    { "ac": "Interior/Seats/seat.ac", "prefix": "in_", "at": [-1.372, -0.252, 0.069] },
+    { "ac": "Interior/Seats/seat.ac", "prefix": "in_", "at": [-1.372, 0.252, 0.069] },
+    { "ac": "Interior/Panel/panel.ac", "prefix": "in_", "at": [-2.119, 0, 0.232] },
+    { "ac": "Interior/Panel/Pedestal/pedestal.ac", "prefix": "in_", "at": [-1.972, 0, -0.09], "hide": "^(defrost|off)$" },
+    { "ac": "Interior/Panel/Instruments/asi/asi.ac", "prefix": "in_", "at": [-2.1192, -0.365, 0.267], "only": "^(face|fond|needle|needle100|needle1000|scale|float)$" },
+    { "ac": "Interior/Panel/Instruments/ai/ai.ac", "prefix": "in_", "at": [-2.1192, -0.265, 0.267], "only": "^(face|fond|fond2|scale|float|marque|cache)$" },
+    { "ac": "Interior/Panel/Instruments/alt/alt.ac", "prefix": "in_", "at": [-2.1192, -0.168, 0.267], "only": "^(face|fond|needle|needle100|needle1000|scale|float)$" },
+    { "ac": "Interior/Panel/Instruments/rpm/rpm.ac", "prefix": "in_", "at": [-2.1192, -0.069, 0.267], "only": "^(face|fond|needle|needle100|needle1000|scale|float)$" },
+    { "ac": "Interior/Panel/Instruments/turn/turn.ac", "prefix": "in_", "at": [-2.1192, -0.365, 0.168], "only": "^(face|fond|needle|needle100|needle1000|scale|float)$" },
+    { "ac": "Interior/Panel/Instruments/hdg/hdg.ac", "prefix": "in_", "at": [-2.1192, -0.265, 0.168], "only": "^(face|face2|fond)$" },
+    { "ac": "Interior/Panel/Instruments/vsi/vsi.ac", "prefix": "in_", "at": [-2.1192, -0.168, 0.168], "only": "^(face|fond|needle|needle100|needle1000|scale|float)$" },
+    { "ac": "Interior/Panel/Instruments/kx165/kx165.ac", "prefix": "in_", "at": [-2.1302, 0.080, 0.310], "only": "^(Chassis|Comm(KHz|Volume)|Nav(KHz|Volume))$" },
+    { "ac": "Interior/Panel/Instruments/kt70/kt70.ac", "prefix": "in_", "at": [-2.1222, 0.080, 0.170], "only": "^(fond|knob[1-4])$" },
+    { "ac": "Interior/Panel/Instruments/Yoke/yoke.ac", "prefix": "in_", "at": [-1.927, -0.252, -0.237] },
+    { "ac": "Interior/Panel/Instruments/Yoke/yoke.ac", "prefix": "in_", "at": [-1.927, 0.252, -0.237] }
+  ],
+  "roles": [
+    ["^(vitres|vitrelampe)\\|", "glass"],
+    ["^in_|Interior/", "interior"],
+    ["^(trous|intcache\\w)\\|", "dark"],
+    ["^roue\\w\\|", "tyre"],
+    ["^(helice|echappe|tourlampe)\\|", "metal"],
+    ["\\|texture\\.png", "paint"]
+  ],
+  "textures": {
+    "texture": {
+      "file": "texture.png", "normal": "Effects/Bump/normalmap.png",
+      "fill": [[0, 0, 0.905, 0.655, "#e4e4e4"], [0.905, 0, 1, 0.185, "#e4e4e4"]]
+    },
+    "panel": { "file": "Interior/Panel/panel.png" },
+    "interior": { "file": "Interior/interior.png" }
+  },
+  "thin": [["in_(base|yoke)", 0.4]],
+  "paint": {
+    "levels": [0.02, 0.36],
+    "stripe": { "front": 1.25, "aft": -2.4, "y": -0.25, "bow": 0.008, "slope": 0.015, "peak": -0.5, "h": 0.042, "zmax": 0.62 },
+    "reg": { "x": -3.1, "y": -0.24, "h": 0.23, "w": 1.0, "zmax": 0.4 },
+    "spinner": [{ "x": 1.575, "y": -0.157, "z": 0, "r": 0.17 }],
+    "fin": { "front": -3.95, "y": 0.45, "h": 0.07, "ymin": 0.1, "zmax": 0.2 },
+    "tips": { "z": 5.3, "x": -1, "sweep": 0.06 },
+    "bands": [
+      { "front": 1.34, "aft": 0.62, "y": -1.1, "h": 0.022, "z0": 0, "z1": 0.3 },
+      { "front": -0.39, "aft": -1.15, "y": -1.13, "h": 0.026, "z0": 1.01, "z1": 1.3 }
+    ]
+  },
+  "lights": { "left": [-0.58, 0.07, -5.69], "right": [-0.58, 0.07, 5.69], "tail": [-5.76, 0.74, 0], "beacon": [-5.1, 1.01, 0], "landing": [[0.11, -0.13, -4.93], [0.11, -0.13, -5.04]] }
+}

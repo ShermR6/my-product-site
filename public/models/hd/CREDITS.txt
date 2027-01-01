@@ -1,0 +1,55 @@
+Detailed aircraft models used by the FinalPing web app
+======================================================
+
+Made from open-source FlightGear aircraft, and offered under the same licences
+as the originals (see ../COPYING.txt for the GNU GPL, version 2).
+
+What was changed: small cockpit and ground parts left out; painted stripes,
+registrations and logos removed from the textures; textures made smaller; soft
+shadows baked (ao.webp, ground.webp); turned to face +X and scaled to a common
+size. The scripts and settings that do this are in the site's source under
+scripts/models/hd/.
+
+hd/c150/       Cessna 150L
+               from https://sourceforge.net/p/flightgear/fgaddon/HEAD/tree/trunk/Aircraft/c150
+               by Harald Johnsen, Gilberto Agostinho, Bea Wolf (GPL-2.0)
+
+hd/c152/       Cessna 152
+               from https://sourceforge.net/p/flightgear/fgaddon/HEAD/tree/trunk/Aircraft/c152
+               by Adrian Fernandez Gomez, Gilberto Agostinho, Wayne Bragg (GPL-2.0)
+
+hd/c172/       Cessna 172P
+               from https://github.com/c172p-team/c172p
+               by the c172p team and contributors (GPL-2.0)
+
+hd/c182/       Cessna 182S
+               from https://sourceforge.net/p/flightgear/fgaddon/HEAD/tree/trunk/Aircraft/c182s
+               by Heiko Schulz, Gilberto Agostinho, Benedikt Hallinger and contributors (GPL-2.0)
+
+hd/da40/       Diamond DA40
+               from https://sourceforge.net/p/flightgear/fgaddon/HEAD/tree/trunk/Aircraft/Diamond-Da40
+               by Emmanuel Baranger, liveries by Gary Brown (GPL-2.0)
+
+hd/da42/       Diamond DA42 Twin Star
+               from https://sourceforge.net/p/flightgear/fgaddon/HEAD/tree/trunk/Aircraft/Diamond-Da42
+               by Emmanuel Baranger, OO ZVY, Jeep, MrZac, LBrenta (GPL-2.0)
+
+hd/dv20/       Diamond DA20 Katana
+               from https://sourceforge.net/p/flightgear/fgaddon/HEAD/tree/trunk/Aircraft/Katana
+               by Emmanuel Baranger, Sascha Reißner (GPL-2.0)
+
+hd/p06t/       Tecnam P2006T
+               from https://sourceforge.net/p/flightgear/fgaddon/HEAD/tree/trunk/Aircraft/Tecnam-P2006T
+               by Emmanuel Baranger, Paolo Amoroso (GPL-2.0)
+
+hd/pa28/       Piper PA-28 Warrior / Archer
+               from https://sourceforge.net/p/flightgear/fgaddon/HEAD/tree/trunk/Aircraft/PA28
+               by Bea Wolf (D-ECHO), Josh Davidson (Octal450), Niels Krenz and contributors (GPL-2.0)
+
+hd/pa32/       Piper PA-32 Cherokee Six / Saratoga
+               from https://sourceforge.net/p/flightgear/fgaddon/HEAD/tree/trunk/Aircraft/Piper-PA-32
+               by Emmanuel Baranger, Archibald Valafenn (panel) (GPL-2.0)
+
+hd/sr22/       Cirrus SR22T
+               from https://sourceforge.net/p/flightgear/fgaddon/HEAD/tree/trunk/Aircraft/SR22T
+               by Benedikt Wolf (D-ECHO) (GPL-2.0)

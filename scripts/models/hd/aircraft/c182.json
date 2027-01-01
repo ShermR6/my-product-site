@@ -1,0 +1,40 @@
+{
+  "label": "Cessna 182S",
+  "source": { "url": "https://sourceforge.net/p/flightgear/fgaddon/HEAD/tree/trunk/Aircraft/c182s", "authors": "Heiko Schulz, Gilberto Agostinho, Benedikt Hallinger and contributors", "license": "GPL-2.0" },
+  "root": "c182s/c182s/Models",
+  "parts": [
+    { "ac": "c182s.ac", "at": [0.035, 0, 0.13], "only": "^(WheelFairingNose|FrontWheel|NoseWheelFork|TrenDEL_05_TrenDEL_05|Damp)$" },
+    { "ac": "c182s.ac", "hide": "\\.cs|cs$|HotSpot|TieDown|^ExtLight$|FastProp|SlowProp|^Blade\\d\\.001$|chrome_spinner|^LandingLight$|^TaxiLight$|^NavLight(Green|Red)$|^Plane|WinterKit|\\.Int|^(WheelFairingNose|FrontWheel|NoseWheelFork|TrenDEL_05_TrenDEL_05|Damp)$|Windscreen\\.Side|^Window\\.[LR]\\.001$" },
+    { "ac": "interior-model-c182s.ac", "prefix": "in_", "hide": "^CS\\.|^click|Breaker|[sS]witch|\\.swt|Bus\\d|Knob|\\.Ann$|Em$|DomeLight|FrameLock|^key$|^start|TrimPos|FlapPos|CompassString|Plane\\.002|extincteur|AltStatic|^Cabin|DeFrost|ParkingBrake|FuelTankSel|RudderTrim|CowlFlaps|doorhandle|POH" }
+  ],
+  "roles": [
+    ["^BeaconOff", "beacon"],
+    ["\\|(Windows|Cristal)\\|", "glass"],
+    ["^(Front|Main)Wheel", "tyre"],
+    ["^(Blade|NoseWheelFork|Damp|TrenDEL|Navlight\\||NavLight\\.)", "metal"],
+    ["^in_GaugeMesh", "dark"],
+    ["^in_", "interior"],
+    ["\\|Fuselage\\|", "paint"]
+  ],
+  "textures": {
+    "Default": {
+      "file": "Liveries/Blank.png", "normal": "Effects/Normalmap.bac.png",
+      "fill": [[0.7075, 0, 0.745, 0.338, "#f0f0f0"], [0.7075, 0.655, 0.745, 0.98, "#f0f0f0"], [0.558, 0.508, 0.738, 0.584, "#f0f0f0"], [0.868, 0, 1, 1, "#f0f0f0"], [0.032, 0.765, 0.36, 0.945, "#f0f0f0"], [0.56, 0.34, 0.66, 0.425, "#f0f0f0"], [0.64, 0.34, 0.735, 0.425, "#f0f0f0"]]
+    },
+    "PanelTexturing-Interior": { "size": 1024 }, "PanelTexturing-Seats": { "size": 1024 }, "PanelTexturing-Controls": { "size": 512 }, "PanelTexturing-MainPanel": { "size": 1024 }
+  },
+  "thin": [["GaugeMesh", 0.3]],
+  "paint": {
+    "levels": [0.02, 0.3],
+    "stripe": { "front": 1.72, "aft": -2.3, "y": -0.31, "bow": 0.014, "slope": 0.035, "peak": -0.4, "h": 0.055, "zmax": 0.72 },
+    "reg": { "x": -3.12, "y": -0.11, "h": 0.3, "w": 1.25, "zmax": 0.6 },
+    "spinner": [{ "x": 1.935, "y": -0.25, "z": 0, "r": 0.22 }],
+    "fin": { "front": -3.95, "y": 0.66, "h": 0.085, "ymin": 0.32, "zmax": 0.3 },
+    "tips": { "z": 5.1, "x": -0.5, "sweep": 0.12 },
+    "bands": [
+      { "front": 1.2, "aft": 0.36, "y": -1.07, "h": 0.028, "z0": 0, "z1": 0.5 },
+      { "front": -0.4, "aft": -1.22, "y": -1.01, "h": 0.028, "z0": 1.22, "z1": 2 }
+    ]
+  },
+  "lights": { "left": [-0.22, 0.66, -5.72], "right": [-0.22, 0.66, 5.72], "tail": [-5.76, 0.22, 0], "beacon": [-5.72, 1.95, 0], "landing": [[0.08, 0.62, -3.97], [0.08, 0.62, -3.86]] }
+}

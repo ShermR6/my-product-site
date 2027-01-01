@@ -1,0 +1,43 @@
+{
+  "label": "Tecnam P2006T",
+  "source": { "url": "https://sourceforge.net/p/flightgear/fgaddon/HEAD/tree/trunk/Aircraft/Tecnam-P2006T", "authors": "Emmanuel Baranger, Paolo Amoroso", "license": "GPL-2.0" },
+  "root": "Tecnam-P2006T/Tecnam-P2006T/Models",
+  "parts": [
+    { "ac": "p2006t.ac", "hide": "^HDR|^prop(blur|disc)|^turret|FLIR|SATCOM|Seaspray|^porte(A|AG|AD)$|^portetrain|^roue|^axe[AGD]B$" },
+    { "ac": "p2006t.ac", "only": "^(roueA|axeAB)$", "at": [0, 0, 0.03] },
+    { "ac": "p2006t.ac", "only": "^(roue[GD]|axe[GD]B)$" },
+    { "ac": "p2006t.ac", "only": "^porteA$", "at": [-1.2828, 0, -3.9481], "rot": [0, 60, 0] },
+    { "ac": "p2006t.ac", "only": "^porteAG$", "at": [-0.1236, 1.0698, -1.5256], "rot": [-99.598, 5.423, 4.584] },
+    { "ac": "p2006t.ac", "only": "^porteAD$", "at": [-0.1236, -1.0698, -1.5256], "rot": [99.598, 5.423, -4.584] },
+    { "ac": "p2006t.ac", "only": "^portetrainG$", "at": [0, -0.5349, -1.8424], "rot": [-110, 0, 0] },
+    { "ac": "p2006t.ac", "only": "^portetrainD$", "at": [0, 0.5349, -1.8424], "rot": [110, 0, 0] },
+    { "ac": "Interior/interior.ac", "prefix": "in_", "hide": "^HDR|^intvitre" },
+    { "ac": "Interior/Panel/panel.ac", "prefix": "in_", "at": [-2.74446, 0, -0.13289] },
+    { "ac": "Interior/Panel/Pedestal/pedestal.ac", "prefix": "in_", "at": [-2.70621, 0, -0.60716] },
+    { "ac": "Interior/Panel/Overhead/overhead.ac", "prefix": "in_", "at": [-2.2557, 0, 0.29682], "rot": [0, 81.71, 0] },
+    { "ac": "Interior/Seats/seat.ac", "prefix": "in_", "at": [-2.08, -0.29, -0.39] },
+    { "ac": "Interior/Seats/seat.ac", "prefix": "in_", "at": [-2.08, 0.29, -0.39] },
+    { "ac": "Interior/Seats/seat.ac", "prefix": "in_", "at": [-0.92, -0.29, -0.39] },
+    { "ac": "Interior/Seats/seat.ac", "prefix": "in_", "at": [-0.92, 0.29, -0.39] }
+  ],
+  "roles": [
+    ["^in_", "interior"],
+    ["^vitre", "glass"],
+    ["^roue", "tyre"],
+    ["^(axe|trous|helice|lampe|echappement)", "metal"],
+    ["\\|texture\\.png", "paint"]
+  ],
+  "textures": {
+    "texture": { "file": "Liveries/2048x2048/Full_White.png", "normal": "Effects/Bump/normalmap.png", "wipe": [[0.436, 0.193, 0.45, 0.208], [0.613, 0.322, 0.627, 0.337]] }
+  },
+  "paint": {
+    "levels": [0.04, 0.55],
+    "stripe": { "front": 2.1, "aft": -3.3, "y": -0.35, "bow": 0.01, "peak": -1.0, "h": 0.06, "zmax": 0.7 },
+    "reg": { "x": -4.15, "y": -0.25, "h": 0.3, "w": 1.2, "zmax": 0.5 },
+    "spinner": [{ "x": -0.24, "y": 0.337, "z": 1.6, "r": 0.16 }],
+    "fin": { "front": -5.0, "y": 0.5, "h": 0.085, "ymin": 0, "zmax": 0.3 },
+    "tips": { "z": 5.1, "x": -1.5, "sweep": 0.1 },
+    "bands": [{ "front": -0.45, "aft": -1.75, "y": 0.2, "h": 0.032, "z0": 1.0, "z1": 2.2 }]
+  },
+  "lights": { "left": [-1.0, 0.48, -5.6], "right": [-1.0, 0.48, 5.6], "tail": [-6.32, 1.3, 0], "beacon": [-5.97, 1.52, 0], "landing": [[-0.62, 0.37, -2.74], [-0.62, 0.37, -2.88]] }
+}

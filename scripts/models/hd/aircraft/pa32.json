@@ -1,0 +1,61 @@
+{
+  "label": "Piper PA-32 Cherokee Six / Saratoga",
+  "source": { "url": "https://sourceforge.net/p/flightgear/fgaddon/HEAD/tree/trunk/Aircraft/Piper-PA-32", "authors": "Emmanuel Baranger, Archibald Valafenn (panel)", "license": "GPL-2.0" },
+  "root": "Piper-PA-32/Piper-PA-32/Models",
+  "parts": [
+    { "ac": "pa32.ac", "hide": "^HDR|^prop(blur|disc)$|^helice$|^bol$|^(axe|articule)[AGD]B$|^articule[AGD]H$|^roue" },
+    { "ac": "pa32.ac", "only": "^(helice|bol)$", "rot": [60, 0, 0], "at": [0, -0.3655, -0.211] },
+    { "ac": "pa32.ac", "only": "^(axeAB|roueA)$", "at": [0.004, 0, 0.04] },
+    { "ac": "pa32.ac", "only": "^articuleAH$", "rot": [0, 18.0, 0], "at": [0.1488, 0, -1.01451] },
+    { "ac": "pa32.ac", "only": "^articuleAB$", "rot": [0, -14.0, 0], "at": [-0.37647, 0, 0.7678] },
+    { "ac": "pa32.ac", "only": "^(axe|articule)[GD]B$|^roue[GD]$", "at": [0, 0, -0.06] },
+    { "ac": "pa32.ac", "only": "^articule[GD]H$", "at": [0, 0, -0.03] },
+    { "ac": "Interior/interior.ac", "prefix": "in_", "hide": "vitre" },
+    { "ac": "Interior/Seats/seat.ac", "prefix": "s_", "at": [-1.24433, -0.30354, -0.44667] },
+    { "ac": "Interior/Seats/seat.ac", "prefix": "s_", "at": [-1.24433, 0.30354, -0.44667] },
+    { "ac": "Interior/Seats/seat.ac", "prefix": "s_", "at": [-0.42433, -0.30354, -0.44667] },
+    { "ac": "Interior/Seats/seat.ac", "prefix": "s_", "at": [-0.42433, 0.30354, -0.44667] },
+    { "ac": "Interior/Seats/seat.ac", "prefix": "s_", "at": [0.47567, -0.30354, -0.44667] },
+    { "ac": "Interior/Seats/seat.ac", "prefix": "s_", "at": [0.47567, 0.30354, -0.44667] },
+    { "ac": "Interior/Panel/panel.ac", "prefix": "pn_", "at": [-2.006, 0, -0.191] },
+    { "ac": "Interior/Panel/pedestal/pedestal.ac", "prefix": "pd_", "at": [-1.806, 0, -0.421] },
+    { "ac": "Interior/Panel/Instruments/yokes/yoke0.ac", "prefix": "y_", "at": [-1.801, -0.345, -0.286] },
+    { "ac": "Interior/Panel/Instruments/yokes/yoke0.ac", "prefix": "y_", "at": [-1.801, 0.345, -0.286] },
+    { "ac": "Interior/Panel/Instruments/ASI/ASI.ac", "prefix": "i_", "hide": "vitre|[Kk]nob", "at": [-1.826, -0.45, -0.101] },
+    { "ac": "Interior/Panel/Instruments/AI/EA-5000F6.ac", "prefix": "i_", "hide": "vitre|[Kk]nob", "at": [-1.826, -0.355, -0.101] },
+    { "ac": "Interior/Panel/Instruments/Altimeter/EA-401A.ac", "prefix": "i_", "hide": "vitre|[Kk]nob", "at": [-1.826, -0.26, -0.101] },
+    { "ac": "Interior/Panel/Instruments/turn/turn.ac", "prefix": "i_", "hide": "vitre|[Kk]nob", "at": [-1.826, -0.45, -0.196] },
+    { "ac": "Interior/Panel/Instruments/HI/RCA15AK.ac", "prefix": "i_", "hide": "vitre|[Kk]nob", "at": [-1.826, -0.355, -0.196] },
+    { "ac": "Interior/Panel/Instruments/VSI/VSI.ac", "prefix": "i_", "hide": "vitre|[Kk]nob", "at": [-1.826, -0.26, -0.196] }
+  ],
+  "roles": [
+    ["^lampe", "beacon"],
+    ["^vitre", "glass"],
+    ["^roue", "tyre"],
+    ["^trous", "dark"],
+    ["^(axe|articule|echappe|helice)", "metal"],
+    ["\\|pa32\\.ac$", "paint"],
+    ["Interior/", "interior"]
+  ],
+  "textures": {
+    "texture": { "file": "Liveries/2048x2048/kaerick-family.png", "normal": "Effects/Bump/normalmap.png",
+      "fill": [[0, 0, 1, 0.485, "#ffffff"], [0, 0.48, 0.9, 0.62, "#ffffff"], [0, 0.61, 0.87, 0.77, "#ffffff"], [0, 0.76, 0.375, 1, "#ffffff"], [0.375, 0.805, 0.685, 1, "#8f8d86"],
+        [0.65005, 0.3019, 0.65103, 0.35464, "#686868"], [0.57437, 0.27651, 0.57534, 0.35464, "#686868"], [0.57485, 0.35415, 0.65054, 0.35513, "#686868"], [0.5729, 0.12563, 0.57388, 0.21304, "#686868"],
+        [0.65396, 0.12563, 0.65493, 0.21304, "#686868"], [0.70034, 0.14126, 0.70132, 0.20767, "#686868"], [0.57339, 0.21255, 0.65444, 0.21353, "#686868"], [0.65444, 0.20718, 0.70083, 0.20815, "#686868"],
+        [0.23745, 0.53042, 0.39663, 0.5314, "#404040"], [0.42983, 0.70767, 0.58657, 0.70864, "#404040"], [0.23501, 0.52456, 0.23599, 0.55825, "#505050"], [0.58804, 0.70229, 0.58901, 0.73501, "#505050"],
+        [0.42983, 0.53042, 0.58901, 0.5314, "#404040"], [0.2272, 0.70767, 0.38394, 0.70864, "#404040"], [0.59048, 0.52456, 0.59146, 0.55825, "#505050"], [0.22476, 0.70229, 0.22573, 0.73501, "#505050"]] },
+    "seats": { "size": 256, "fill": [[0, 0, 1, 1, "#756f66"]] },
+    "panel": { "size": 512 },
+    "ASI": { "size": 256 }, "EA-5000F6": { "size": 256 }, "EA-401A": { "size": 256 }, "turn": { "size": 256 }, "RCA15AK": { "size": 256 }, "VSI": { "size": 256 }
+  },
+  "thin": [["^pn_panel$", 0.35], ["^y_", 0.4], ["^i_fond", 0.3]],
+  "paint": {
+    "levels": [0.02, 0.36],
+    "stripe": { "front": 2.2, "aft": -2.95, "y": -0.02, "bow": 0.008, "peak": -0.6, "h": 0.05, "zmax": 0.8 },
+    "reg": { "x": -3.9, "y": -0.03, "h": 0.3, "w": 1.15, "zmax": 0.7 },
+    "spinner": [{ "x": 2.325, "y": -0.066, "z": 0, "r": 0.22 }],
+    "fin": { "front": -5.0, "y": 1.2, "h": 0.09, "ymin": 0.72, "zmax": 0.3 },
+    "tips": { "z": 5.18, "x": -0.6, "sweep": 0.1 }
+  },
+  "lights": { "left": [-0.85, 0.28, -5.71], "right": [-0.85, 0.28, 5.71], "tail": [-6.83, 0.56, 0], "beacon": [-6.28, 2.16, 0], "landing": [[2.3, -0.4, 0]] }
+}
