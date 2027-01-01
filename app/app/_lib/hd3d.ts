@@ -95,8 +95,8 @@ function sharedMaterials(t: Record<string, T.Texture>): Record<string, T.Materia
 function paintMaterial(kind: "F" | "W" | "T", a: Assets, m: Assets["meshes"][number], paint: T.Color, reg: { box: { value: T.Vector4 }; tex: { value: T.Texture | null } }) {
   const n = kind === "F" ? "fuselage" : kind === "W" ? "wing" : "tail";
   const mat = new T.MeshPhysicalMaterial({
-    color: 0xe6e8ec, map: a.tex[n], normalMap: a.tex[`${n}-n`], normalScale: new T.Vector2(1.3, -1.3),
-    aoMap: a.tex.ao, aoMapIntensity: 1, roughness: 0.36, clearcoat: 1, clearcoatRoughness: 0.04, side: S,
+    map: a.tex[n], normalMap: a.tex[`${n}-n`], normalScale: new T.Vector2(1.3, -1.3),
+    aoMap: a.tex.ao, aoMapIntensity: 0.65, roughness: 0.36, clearcoat: 1, clearcoatRoughness: 0.04, side: S,
   });
   mat.onBeforeCompile = (sh) => {
     sh.uniforms.uPaint = { value: paint };
@@ -118,6 +118,9 @@ float stripe(float x, float y, float c, float h, float x0, float x1, float t0, f
   return w <= 0.0 ? 0.0 : 1.0 - smoothstep(w - aa, w + aa, abs(y - c));
 }`)
       .replace("#include <color_fragment>", `#include <color_fragment>
+// The source textures carry grey shading of their own. Keep only their dark
+// lines (doors, panels) and make everything else clean white paint.
+diffuseColor.rgb = vec3(0.94, 0.95, 0.96) * smoothstep(0.02, 0.36, dot(diffuseColor.rgb, vec3(0.3333)));
 {
   float X = -vAt.x, Y = vAt.y;
   float side = smoothstep(0.25, 0.4, abs(normalize(vObjN).z));
@@ -214,7 +217,7 @@ export function studio(r: T.WebGLRenderer): T.WebGLRenderTarget {
 }
 
 export function studioLights(s: T.Scene, shadows = false) {
-  const key = new T.DirectionalLight(0xfff8f0, shadows ? 1.5 : 1.3);
+  const key = new T.DirectionalLight(0xfff8f0, shadows ? 1.35 : 1.3);
   key.position.set(-4, 6, 6);
   const rim = new T.DirectionalLight(0xe2ebfa, shadows ? 1.5 : 1.2);
   rim.position.set(3, 5, -7);
@@ -229,7 +232,8 @@ export function studioLights(s: T.Scene, shadows = false) {
     key.shadow.normalBias = 0.02;
     key.shadow.radius = 5;
   }
-  s.add(key, rim);
+  // Even light from all round, so white paint stays white on the shaded side.
+  s.add(key, rim, new T.HemisphereLight(0xffffff, 0xb4b8c0, shadows ? 0.6 : 1.3));
 }
 
 // ----- the full-screen stage -----
