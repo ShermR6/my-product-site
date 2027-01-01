@@ -97,7 +97,7 @@ const sections: Section[] = [
       },
       {
         q: "How do I change the wording of an alert?",
-        a: "On the Alerts page, pick an alert under Message and edit it. Insert fields that are filled in when the alert is sent: tail number, distance, ETA, runway, airport, speed, altitude and time. The preview shows how it will read.",
+        a: "On the Alerts page, pick an alert under Message and edit it. Insert fields that are filled in when the alert is sent: tail number, distance, ETA, runway, airport, speed, altitude and time. The preview shows how it will read. Runway is for landing and takeoff alerts: it comes from the path the aircraft flew, left or right included, and is left out when that isn't clear.",
       },
       {
         q: "How does the flight schedule work, and when is an aircraft overdue?",

@@ -22,7 +22,7 @@ type EventRow = { type: string; label: string; hint: string; ring?: number };
 /** The wording the tracker uses when no custom message is saved. Keep in step with tracker.get_default_template. */
 function defaultTemplate(type: string): string {
   if (type === "landing") return "✅ **{tail_number}** has landed at **{airport}** – {runway}";
-  if (type === "takeoff") return "🛫 **{tail_number}** – takeoff from **{airport}**\nAlt {altitude}ft MSL, {speed}kts";
+  if (type === "takeoff") return "🛫 **{tail_number}** – takeoff from **{airport}** – {runway}\nAlt {altitude}ft MSL, {speed}kts";
   if (type === "emergency") return "**{tail_number}** is squawking {code} ({meaning}).\n{where}";
   return `**{tail_number}** – **${type}** from **{airport}**\nETA ~{eta}min, Alt {altitude}ft MSL, {speed}kts`;
 }
@@ -226,7 +226,7 @@ export default function AlertsPage() {
     distance: editType.endsWith("nm") ? editType.replace("nm", "") : "0.4",
     altitude: "1400", eta: "3", speed: "92",
     time: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", hour12: false }),
-    airport: t.airport?.airport_code ?? "KDTO", runway: "Runway 18",
+    airport: t.airport?.airport_code ?? "KDTO", runway: "Runway 18L",
     ...(editType === "emergency" && {
       code: "7700", meaning: "general emergency", altitude: "3400", distance: "12.0",
       where: `12 nm NW of ${t.airport?.airport_code || "your airport"} at 3,400 ft.`,
